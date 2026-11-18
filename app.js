@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.22.2';
+const APP_VERSION = '1.22.3';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -458,10 +458,11 @@ function owedSection(ow) {
   h += OWERS.map(([by, name]) => {
     const o = ow[by];
     if (!o.list.length && Math.abs(o.outstanding) < 0.005) return '';
-    const open = o.open.slice(0, 6);
+    // The six oldest claims, or all of them once you tap Show all.
+    const all = !!(S.owedAll && S.owedAll[by]), open = all ? o.open : o.open.slice(0, 6);
     return `<div class="ow-grp">
       <div class="ow-top"><span class="ow-name">${esc(name)}</span><span class="num ow-amt${o.outstanding < -0.004 ? ' t-good' : ''}">${o.outstanding < -0.004 ? `${money(-o.outstanding)} extra paid` : money(o.outstanding)}</span></div>
-      ${open.length ? `<div class="ow-list">${open.map(c => `<button class="ow-row" data-act="edit-tx" data-id="${esc(c.t.id)}" data-ym="${esc(ymOf(c.t.d))}"><span>${esc(c.t.m || catName(c.t.cat))} <span class="muted">${esc(fmtDate(c.t.d))}</span></span><span class="num">${money(c.left)}${c.left < c.owed - 0.004 ? ` <span class="muted">of ${money(c.owed)}</span>` : ''}</span></button>`).join('')}${o.open.length > open.length ? `<p class="muted" style="font-size:12px;margin:4px 0 0">and ${o.open.length - open.length} more</p>` : ''}</div>`
+      ${open.length ? `<div class="ow-list">${open.map(c => `<button class="ow-row" data-act="edit-tx" data-id="${esc(c.t.id)}" data-ym="${esc(ymOf(c.t.d))}"><span>${esc(c.t.m || catName(c.t.cat))} <span class="muted">${esc(fmtDate(c.t.d))}</span></span><span class="num">${money(c.left)}${c.left < c.owed - 0.004 ? ` <span class="muted">of ${money(c.owed)}</span>` : ''}</span></button>`).join('')}${o.open.length > 6 ? `<button class="ow-more" data-act="ow-all" data-by="${by}" aria-expanded="${all}">${all ? `Show fewer${ICON.up}` : `Show all ${o.open.length}${ICON.down}`}</button>` : ''}</div>`
         : `<p class="muted" style="font-size:13px;margin:4px 0 0">All settled.</p>`}
       <button class="btn small wide" data-act="new-payback" data-by="${by}" style="margin-top:8px">Record a payback from ${esc(name)}</button>
     </div>`;
@@ -2585,6 +2586,15 @@ document.addEventListener('click', e => {
       if (isMonthly(c)) delete c.freq; else c.freq = 'monthly';
       saveSettings(); render();
       toast(isMonthly(c) ? `${c.name} is now a monthly bill.` : `${c.name} is back to daily.`);
+      break;
+    }
+    case 'ow-all': {
+      const by = b.dataset.by, was = !!(S.owedAll && S.owedAll[by]);
+      S.owedAll = Object.assign({}, S.owedAll, { [by]: !was }); render();
+      const nb = document.querySelector(`[data-act="ow-all"][data-by="${by}"]`);
+      // Showing fewer: bring the list's top back into view so you don't land below it.
+      if (was && nb) { const g = nb.closest('.ow-grp'); if (g && g.getBoundingClientRect().top < 0) { g.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); } }
+      if (nb) nb.focus({ preventScroll: true });
       break;
     }
     case 'sp-new': openSheet({ kind: 'spcat' }); break;
