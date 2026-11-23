@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.22.3';
+const APP_VERSION = '1.23.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1375,6 +1375,108 @@ function monthEndNet(net) {
   const incLeft = Math.max(0, p.inc - inc), spLeft = Math.max(0, p.sp - sp);
   return { ym, end: round2(net + incLeft - spLeft), incLeft, spLeft, paced: !!p.paced };
 }
+/* ---------- net by day ----------
+   Net at the end of each day, worked out the same way as Net in Balances: what's in your accounts, less
+   what's owed on cards, plus what work and friends owe you. Each day counts from the latest balance
+   you'd entered by then. Before a card's first balance, its figure is worked back from that balance
+   and the entries before it. */
+function netSeries(days) {
+  const today = todayISO(), all = allTx(), ids = Object.keys(balances());
+  if (!ids.length) return [];
+  let first = today;
+  all.forEach(t => { if ((ids.includes(t.acc) || ids.includes(t.to)) && t.d < first) first = t.d; });
+  const start = addDays(today, -(days - 1)), from = first > start ? first : start, dates = [];
+  for (let d = from; d <= today; d = addDays(d, 1)) dates.push(d);
+  const net = dates.map(() => 0);
+  ids.forEach(id => {
+    const cps = all.filter(t => t.type === 'adj' && isFinite(t.bal) && t.acc === id).sort((a, b) => a.d.localeCompare(b.d) || (a.t || 0) - (b.t || 0));
+    const moves = all.filter(t => t.type !== 'adj' && (t.acc === id || t.to === id)).map(t => ({ d: moneyDay(t), t: t.t, f: flowOf(t, id) })).filter(x => x.f && x.d <= today);
+    dates.forEach((D, i) => {
+      let cp = null; cps.forEach(c => { if (c.d <= D) cp = c; });
+      let v;
+      if (cp) { v = cp.bal; moves.forEach(x => { if (x.d <= D && sameOrAfter(x, cp)) v += x.f; }); }
+      else { v = cps[0].bal; moves.forEach(x => { if (x.d > D && !sameOrAfter(x, cps[0])) v -= x.f; }); }
+      net[i] += v;
+    });
+  });
+  OWERS.forEach(([by]) => {
+    const ev = [];
+    all.forEach(t => { if (owedOf(t) && t.owed.by === by) ev.push([moneyDay(t), owedOf(t)]); else if (t.type === 'back' && t.by === by) ev.push([moneyDay(t), -t.amt]); });
+    dates.forEach((D, i) => { net[i] += Math.max(0, ev.reduce((n, [d, a]) => n + (d <= D ? a : 0), 0)); });
+  });
+  return dates.map((d, i) => ({ d, v: round2(net[i]) }));
+}
+const NW_RANGES = [[30, '30 days'], [90, '90 days'], [365, '1 year']];
+// A line of Net by day, then a dashed line to where the month is projected to end. Drag along it to
+// see a day's figure and how much it changed that day.
+function netSection(bals) {
+  const days = NW_RANGES.some(r => r[0] === S.nwDays) ? S.nwDays : 30, pts = netSeries(days);
+  const seg = `<div class="seg" role="group" aria-label="How far back">${NW_RANGES.map(([n, l]) => `<button class="${n === days ? 'on' : ''}" data-act="nw-range" data-n="${n}" aria-pressed="${n === days}">${l}</button>`).join('')}</div>`;
+  let h = `<section class="sec" id="nw"><div class="sec-h"><h2>Net by day</h2>${seg}</div>`;
+  if (pts.length < 2) { S.nw = null; return h + `<p class="muted" style="font-size:13px;margin:0">Your net shows here day by day from tomorrow.</p></section>`; }
+  const today = todayISO(), E = monthEndNet(pts[pts.length - 1].v), endD = E.ym + '-' + pad(daysIn(E.ym));
+  const span = pts.length + Math.round(dayDiff(endD, today)), proj = endD > today;
+  const vals = pts.map(p => p.v).concat(proj ? [E.end] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1) { lo -= 50; hi += 50; }
+  const pd = (hi - lo) * 0.08; lo -= pd; hi += pd;
+  const X = i => i / (span - 1) * 100, Y = v => (hi - v) / (hi - lo) * 100;
+  pts.forEach((p, i) => { p.x = X(i); p.y = Y(p.v); });
+  const end = proj ? { d: endD, v: E.end, x: 100, y: Y(E.end) } : null, last = pts[pts.length - 1];
+  S.nw = { pts, end };
+  // Gridlines at round amounts, labelled on the left.
+  const raw = (hi - lo) / 3, p10 = 10 ** Math.floor(Math.log10(raw)), f = raw / p10;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p10, grid = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) grid.push(v);
+  const yl = v => (v < 0 ? '−' : '') + (Math.abs(v) >= 1000 ? +(Math.abs(v) / 1000).toFixed(1) + 'k' : String(Math.round(Math.abs(v))));
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${(p.x * 3).toFixed(2)} ${(p.y * 1.4).toFixed(2)}`).join('');
+  const area = `${line}L${(last.x * 3).toFixed(2)} 140L0 140Z`;
+  const xl = [`<span style="left:0">${esc(fmtDate(pts[0].d))}</span>`,
+    `<span style="left:${last.x.toFixed(1)}%;transform:translateX(${proj && last.x > 70 ? '-50%' : '-100%'})">Today</span>`]
+    .concat(proj && 100 - last.x > 12 ? [`<span style="right:0">${esc(fmtDate(endD))}</span>`] : []).join('');
+  h += `<div class="nw-read" id="nw-read">${nwRead()}</div>
+    <div class="nw-plot" aria-label="Net by day, ${esc(fmtDate(pts[0].d))} to today: ${money(pts[0].v, 0)} to ${money(last.v, 0)}${end ? `, ${money(end.v, 0)} projected at the end of ${esc(monthName(E.ym))}` : ''}" role="img">
+      ${grid.map(v => `<i class="nw-gl" style="top:${Y(v).toFixed(2)}%"><b>${yl(v)}</b></i>`).join('')}
+      <svg viewBox="0 0 300 140" preserveAspectRatio="none" aria-hidden="true">
+        ${lo < 0 && hi > 0 ? `<line x1="0" x2="300" y1="${(Y(0) * 1.4).toFixed(2)}" y2="${(Y(0) * 1.4).toFixed(2)}" class="nw-zero"/>` : ''}
+        <path d="${area}" class="nw-area"/><path d="${line}" class="nw-line"/>
+        ${end ? `<line x1="${(last.x * 3).toFixed(2)}" y1="${(last.y * 1.4).toFixed(2)}" x2="300" y2="${(end.y * 1.4).toFixed(2)}" class="nw-proj"/>` : ''}
+      </svg>
+      <span class="nw-dot" style="left:${last.x.toFixed(2)}%;top:${last.y.toFixed(2)}%"></span>
+      ${end ? `<span class="nw-dot end" style="left:100%;top:${end.y.toFixed(2)}%"></span>` : ''}
+      <span class="nw-hair" id="nw-hair"></span><span class="nw-dot cur" id="nw-cur"></span>
+    </div>
+    <div class="nw-x" aria-hidden="true">${xl}</div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">The same as Net above, at the end of each day.${end ? ' The dashed line runs to where the month is projected to end.' : ''} Drag along the line to see a day.</p></section>`;
+  return h;
+}
+// What the chart's header says: today and the change over the range, or the day you're on.
+function nwRead(i) {
+  const N = S.nw; if (!N) return '';
+  const pts = N.pts, last = pts.length - 1, tag = (d, tail) => Math.abs(d) < 0.005 ? `no change ${tail}` : `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d))}</span> ${tail}`;
+  if (i === undefined) return `<span class="num nw-v">${money(pts[last].v)}</span><span class="nw-d">Today · ${tag(pts[last].v - pts[0].v, `since ${esc(fmtDate(pts[0].d))}`)}</span>`;
+  if (i > last) return `<span class="num nw-v">${money(N.end.v)}</span><span class="nw-d">End of ${esc(monthName(ymOf(N.end.d)))}, projected</span>`;
+  return `<span class="num nw-v">${money(pts[i].v)}</span><span class="nw-d">${esc(i === last ? 'Today' : dayLabel(pts[i].d))}${i ? ' · ' + tag(pts[i].v - pts[i - 1].v, 'that day') : ''}</span>`;
+}
+function nwScrub(plot, clientX) {
+  const N = S.nw, read = $('#nw-read'), hair = $('#nw-hair'), cur = $('#nw-cur'); if (!N || !read) return;
+  const r = plot.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * 100;
+  // The nearest day, or the month's projected end once you're past today.
+  const last = N.pts[N.pts.length - 1];
+  let i = 0; N.pts.forEach((p, k) => { if (Math.abs(p.x - fx) < Math.abs(N.pts[i].x - fx)) i = k; });
+  const past = N.end && fx > last.x + (100 - last.x) / 2, p = past ? N.end : N.pts[i];
+  read.innerHTML = nwRead(past ? N.pts.length : i);
+  hair.style.display = cur.style.display = 'block'; hair.style.left = p.x.toFixed(2) + '%';
+  cur.style.left = p.x.toFixed(2) + '%'; cur.style.top = p.y.toFixed(2) + '%';
+}
+function nwReset() {
+  const read = $('#nw-read'), hair = $('#nw-hair'), cur = $('#nw-cur');
+  if (read) read.innerHTML = nwRead(); if (hair) hair.style.display = 'none'; if (cur) cur.style.display = 'none';
+}
+document.addEventListener('pointerdown', e => { const pl = e.target.closest && e.target.closest('.nw-plot'); if (pl) nwScrub(pl, e.clientX); });
+document.addEventListener('pointermove', e => { const pl = e.target.closest && e.target.closest('.nw-plot'); if (pl && (e.pointerType === 'mouse' || e.buttons)) nwScrub(pl, e.clientX); });
+['pointerup', 'pointercancel'].forEach(k => document.addEventListener(k, e => { if (e.pointerType !== 'mouse') nwReset(); }));
+document.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.nw-plot') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.nw-plot'))) nwReset(); });
 function vCards() {
   const list = accts(), bals = balances();
   let h = '';
@@ -1402,6 +1504,7 @@ function vCards() {
       </div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">From the figures you entered from your bank apps, plus everything since. When you check your bank app, confirm or update each card below.</p></section>`;
   }
+  if (ids.length && full) h += netSection(bals);
   if (full) h += owedSection(ow);
   h += list.map(a => {
     // Spending lives in Stats. Here each card shows what's in it, or what you owe on it.
@@ -2588,6 +2691,7 @@ document.addEventListener('click', e => {
       toast(isMonthly(c) ? `${c.name} is now a monthly bill.` : `${c.name} is back to daily.`);
       break;
     }
+    case 'nw-range': { S.nwDays = +b.dataset.n; const y = window.scrollY; render(); window.scrollTo(0, y); break; }
     case 'ow-all': {
       const by = b.dataset.by, was = !!(S.owedAll && S.owedAll[by]);
       S.owedAll = Object.assign({}, S.owedAll, { [by]: !was }); render();
