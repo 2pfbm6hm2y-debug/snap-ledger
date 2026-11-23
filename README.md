@@ -66,8 +66,8 @@ money between your own accounts and never count as spending. Under Net, the Card
 it will be at the end of the month: income still to come, less spending still to come if
 every budget is used up.
 
-**Net by day** charts Net at the end of each day over the last 30 days, 90 days or year, with a
-dashed line to where the month is projected to end. Drag along the line to see a day's figure and
+Tap **Net** to see it by day: Net at the end of each day over the last 30 days, 90 days or year,
+with each month marked along the bottom and a dashed line to where the month is projected to end. Drag along the line to see a day's figure and
 how much it changed that day. Each day counts from the latest balance you'd entered by then. Before
 a card's first balance, its figure is worked back from that balance and the entries before it.
 
