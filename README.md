@@ -135,6 +135,12 @@ access Anyone), and paste the Web app URL back into the app. After that the app 
 whenever you open it, and a banner shows new payments to review before they're added.
 The link and key stay on the phone and aren't part of backups.
 
+## Your own photo
+
+In **Settings > Display**, tap **Use your own photo** to show a photo of your choice on the success
+screen when you add entries, in place of the bunny. It becomes the default as soon as you pick it,
+and you can switch back or remove it there. The photo stays on the phone and isn't part of backups.
+
 ## Your data
 
 Everything is stored on the phone. Use **Settings > Back up now** from time to time

@@ -511,6 +511,14 @@ input[type=date].in::-webkit-datetime-edit{padding:0}
 .ok-bub{position:absolute;bottom:34px;border-radius:50%;border:1.5px solid rgba(255,255,255,.85);background:rgba(255,255,255,.2);opacity:0;animation:ok-bub 1.3s ease-out both}
 .ok-splash{position:absolute;left:120px;top:40px;width:0;height:0}
 .ok-drop{position:absolute;left:0;top:0;border-radius:50%;background:var(--c);opacity:0;animation:ok-drop .75s cubic-bezier(.2,.7,.4,1) both}
+.ok-face{position:absolute;left:34px;top:34px;width:172px;height:172px;border-radius:50%;overflow:hidden;background:var(--surface-2);box-shadow:0 8px 22px rgba(20,25,37,.16);animation:ok-face .62s .5s cubic-bezier(.3,1.6,.5,1) both}
+.ok-face img{display:block;width:100%;height:100%;object-fit:cover;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;animation:ok-wiggle 1.5s 1.25s ease-in-out both}
+.ok-conf{top:120px}
+.ok-drop.sq{border-radius:2px}
+@keyframes ok-face{0%{opacity:0;transform:scale(.2) rotate(-14deg)} 60%{opacity:1}}
+@keyframes ok-wiggle{0%,100%{transform:scale(1.06)} 25%{transform:scale(1.1) rotate(-4deg)} 60%{transform:scale(1.08) rotate(3deg)}}
+.ph-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+.ph-thumb{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none}
 .ok-check{position:absolute;right:16px;bottom:18px;width:60px;height:60px;overflow:visible;animation:ok-pop .5s 1.12s cubic-bezier(.3,1.7,.5,1) both}
 .ok-check circle{fill:var(--good);stroke:var(--bg);stroke-width:4}
 .ok-check path{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:34;stroke-dashoffset:34;animation:ok-tick .32s 1.32s ease-out both}
@@ -697,6 +705,7 @@ img{max-width:100%}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <input type="file" id="restore-file" accept=".json,application/json" class="vh" tabindex="-1" aria-hidden="true">
+<input type="file" id="photo-file" accept="image/*" class="vh" tabindex="-1" aria-hidden="true">
 <script src="parse.js"></script>
 <script src="app.js"></script>
 </body>

@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.23.1';
+const APP_VERSION = '1.24.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -164,6 +164,7 @@ const S = {
   sheet: null,
   imp: { files: [], accountId: lsGet('snapledger:lastCard') || '', text: '', status: 'idle', rows: [], skipped: [], notes: '', error: '', phase: '', stopped: false, source: '', showSource: false, fromInbox: null },
   inbox: null,            // payments from email: link, key and waiting payments, kept outside backups
+  photo: null,            // your own success-screen photo (a data URL), kept on this phone outside backups
   inboxBusy: false
 };
 const data = () => S.demo ? S.demoData : S.real;
@@ -254,7 +255,7 @@ const Store = {
       S.mode = 'device';
       const all = await IDB.entries();
       let settings = null; const months = {};
-      all.forEach(([k, v]) => { if (k === 'settings') settings = v; else if (k === 'inbox') S.inbox = v; else if (String(k).startsWith('month:')) months[String(k).slice(6)] = v; });
+      all.forEach(([k, v]) => { if (k === 'settings') settings = v; else if (k === 'inbox') S.inbox = v; else if (k === 'photo') S.photo = v || null; else if (String(k).startsWith('month:')) months[String(k).slice(6)] = v; });
       if (settings) { const changed = migrate(settings); S.real = { settings, months }; S.demo = false; if (changed) saveSettings(); render(); }
       else enterDemo();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(p => { S.persisted = p; }).catch(() => {});
@@ -268,8 +269,8 @@ const Store = {
   setMonth(ym, obj) { return S.mode === 'device' ? IDB.set('month:' + ym, obj) : Promise.resolve(); },
   replaceAll(settings, months) {
     if (S.mode !== 'device') return Promise.resolve();
-    // The email inbox link isn't part of a backup, so restoring one keeps it.
-    return IDB.replaceAll([['settings', settings]].concat(S.inbox ? [['inbox', clone(S.inbox)]] : [], Object.keys(months).map(ym => ['month:' + ym, months[ym]])));
+    // The email inbox link and your success-screen photo aren't part of a backup, so restoring one keeps them.
+    return IDB.replaceAll([['settings', settings]].concat(S.inbox ? [['inbox', clone(S.inbox)]] : [], S.photo ? [['photo', S.photo]] : [], Object.keys(months).map(ym => ['month:' + ym, months[ym]])));
   }
 };
 let queue = Promise.resolve();
@@ -2043,6 +2044,22 @@ function resetImport() {
    discard them on the review screen, and each email only ever comes in once. */
 const INBOX_GAP = 2 * 60 * 1000, INBOX_OVERLAP = 15 * 60, INBOX_FIRST = 3 * 86400;
 const inboxOn = () => !S.demo && !!(S.inbox && S.inbox.url && S.inbox.key);
+// Your own photo for the success screen: a small square kept on this phone only, never in backups.
+function savePhoto() { if (S.mode === 'device') enqueue(() => IDB.set('photo', S.photo || null)); }
+async function readPhoto(file) {
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    // A centred square, nudged up a little since faces sit high in most portraits.
+    const w = img.naturalWidth, h = img.naturalHeight, side = Math.min(w, h), c = document.createElement('canvas');
+    c.width = c.height = 360;
+    c.getContext('2d').drawImage(img, (w - side) / 2, (h - side) * 0.4, side, side, 0, 0, 360, 360);
+    URL.revokeObjectURL(url);
+    S.photo = c.toDataURL('image/jpeg', 0.86);
+  } catch (e) { toast("Couldn't open that photo. Try another one."); return; }
+  savePhoto(); st().celebrate = 'photo'; delete st().bunny; saveSettings(); renderSheet();
+  celebrate({ badge: 'Hello!', title: 'Hello!', sub: 'This is how adding entries will look.' });
+}
 function saveInbox() { if (S.mode === 'device' && !S.demo) { const snap = S.inbox ? clone(S.inbox) : null; enqueue(() => IDB.set('inbox', snap)); } }
 function newKey() { const b = new Uint8Array(24); crypto.getRandomValues(b); return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
 let inboxScript = '';
@@ -2373,7 +2390,9 @@ function renderSheet() {
       <div class="sheet-actions"><button class="btn" data-act="backup">Back up now</button><label class="btn" for="restore-file">Restore backup</label></div>
       <button class="btn wide" data-act="export" style="margin-top:10px">Export all as CSV</button>
       <div class="sub-h">Display</div>
-      <label class="field"><span>When you add entries</span><select class="in" data-set="celebrate">${[['screen', 'Success screen with the bunny'], ['sweep', 'Bunny sweeps up the screen'], ['hop', 'Bunny hop'], ['off', 'Just a message']].map(([v, l]) => `<option value="${v}"${celebrateMode() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>When you add entries</span><select class="in" data-set="celebrate">${(S.photo ? [['photo', 'Success screen with your photo']] : []).concat([['screen', 'Success screen with the bunny'], ['sweep', 'Bunny sweeps up the screen'], ['hop', 'Bunny hop'], ['off', 'Just a message']]).map(([v, l]) => `<option value="${v}"${celebrateMode() === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="ph-row">${S.photo ? `<img class="ph-thumb" src="${S.photo}" alt="Your success-screen photo">` : ''}<label class="btn small" for="photo-file">${S.photo ? 'Change photo' : 'Use your own photo'}</label>${S.photo ? '<button class="btn small ghost" data-act="photo-off">Remove</button>' : ''}</div>
+      <p class="muted" style="font-size:13px;margin:6px 0 14px">${S.photo ? 'Shown on the success screen. It' : 'Show a photo of your choice on the success screen. It'} stays on this phone and isn't part of backups.</p>
       <label class="field"><span>Currency symbol</span><input class="in" data-set="cur" value="${esc(cur())}" maxlength="4" style="max-width:120px"></label>
       <div class="sub-h">Expense categories</div><p class="muted" style="font-size:13px;margin:-4px 0 8px">Use the arrows to set the order they appear in across the app.</p><div class="cat-list">${cats().filter(c => c.type === 'exp').map(catRow).join('')}</div>
       <div class="sub-h">${SP_NAME} categories</div><div class="cat-list">${spCats().map(catRow).join('')}</div>
@@ -2539,7 +2558,7 @@ function confettiBits(at, n) {
 }
 // How adding entries is celebrated: 'screen' (full success screen), 'sweep' (quick leap up the
 // screen), 'hop' (small bunny hop) or 'off'.
-const celebrateMode = () => { const s = st() || {}; return s.celebrate || (s.bunny === false ? 'off' : 'screen'); };
+const celebrateMode = () => { const s = st() || {}, m = s.celebrate || (s.bunny === false ? 'off' : 'screen'); return m === 'photo' && !S.photo ? 'screen' : m; };
 // info: { badge: short hop label, title, sub }. fallback: the plain message used when motion is off.
 function celebrate(info, fallback) {
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, mode = celebrateMode();
@@ -2547,7 +2566,7 @@ function celebrate(info, fallback) {
   document.querySelectorAll('.bn-fx,.ok-fx,.sw-fx').forEach(e => e.remove());
   clearTimeout(celebT); $('#toast').hidden = true;
   if (mode === 'hop') bunnyHop(info.badge, fallback);
-  else if (mode === 'screen') successScreen(info);
+  else if (mode === 'screen' || mode === 'photo') successScreen(info, mode === 'photo' ? S.photo : null);
   else bunnySweep(info.badge, fallback);
 }
 // The bunny leaps from the bottom of the screen and out the top in under a second, leaving a few
@@ -2587,7 +2606,18 @@ function splashBits(at) {
   }
   return bits;
 }
-function successScreen(info) {
+// Confetti bursting out all round from the middle of the ring.
+function burstBits(at) {
+  const colors = ['#F2C14E', '#FF8FAB', 'var(--accent)', '#52C48E', '#9B8CFF', '#FF9F5A'];
+  let bits = '';
+  for (let i = 0; i < 18; i++) {
+    const a = (i * 20 + Math.random() * 12) * Math.PI / 180, d = 112 + Math.random() * 34, z = 5 + Math.round(Math.random() * 4);
+    bits += `<i class="ok-drop${i % 3 ? '' : ' sq'}" style="--x:${(Math.cos(a) * d).toFixed(1)}px;--y:${(Math.sin(a) * d).toFixed(1)}px;--c:${colors[i % colors.length]};width:${z}px;height:${z}px;animation-delay:${at + Math.round(Math.random() * 80)}ms"></i>`;
+  }
+  return bits;
+}
+// photo: your own photo pops into the ring in place of the bunny, with confetti all round.
+function successScreen(info, photo) {
   const el = document.createElement('div');
   el.className = 'ok-fx'; el.setAttribute('role', 'status');
   const bubbles = [[34, 7, 1050], [70, 5, 1300], [22, 4, 1550], [80, 6, 1750]].map(([x, z, t]) => `<i class="ok-bub" style="left:${x}%;width:${z}px;height:${z}px;animation-delay:${t}ms"></i>`).join('');
@@ -2595,11 +2625,12 @@ function successScreen(info) {
     <div class="ok-stage" aria-hidden="true">
       <span class="ok-ring"></span><span class="ok-ring r2"></span>
       <svg class="ok-circle" viewBox="0 0 240 240"><circle class="ok-disc" cx="120" cy="120" r="90"/><circle class="ok-stroke" cx="120" cy="120" r="90"/></svg>
-      <div class="ok-splash">${splashBits(840)}</div>
+      ${photo ? `<div class="ok-face"><img src="${photo}" alt="" draggable="false"></div><div class="ok-splash ok-conf">${burstBits(900)}</div>`
+      : `<div class="ok-splash">${splashBits(840)}</div>
       <div class="ok-peek">
         <div class="ok-bunny"><div class="ok-bob"><img src="${OK_BUNNY}" alt="" draggable="false"><i class="ok-lens l"></i><i class="ok-lens r"></i><i class="ok-gleam"></i></div></div>
         ${bubbles}
-      </div>
+      </div>`}
       <svg class="ok-check" viewBox="0 0 54 54"><circle cx="27" cy="27" r="24"/><path d="M16 28l7.5 7.5L39 20"/></svg>
     </div>
     <h2 class="ok-title">${esc(info.title || 'Added')}</h2>
@@ -2693,6 +2724,11 @@ document.addEventListener('click', e => {
       saveSettings(); render();
       toast(isMonthly(c) ? `${c.name} is now a monthly bill.` : `${c.name} is back to daily.`);
       break;
+    }
+    case 'photo-off': {
+      S.photo = null; savePhoto();
+      if (st().celebrate === 'photo') { st().celebrate = 'screen'; saveSettings(); }
+      renderSheet(); toast('Photo removed. The bunny is back.'); break;
     }
     case 'nw-toggle': { S.nwOpen = !S.nwOpen; const y = window.scrollY; render(); window.scrollTo(0, y); break; }
     case 'nw-range': { S.nwDays = +b.dataset.n; const y = window.scrollY; render(); window.scrollTo(0, y); break; }
@@ -2790,6 +2826,7 @@ function onField(e, isChange) {
   const el = e.target;
   if (!isChange && el.classList && el.classList.contains('unsure') && (el.id === 'c-name' || el.id === 'f-amt' || el.id === 'b-val' || el.id === 'ib-url')) el.classList.remove('unsure');
   if (el.id === 'imp-acc') { S.imp.accountId = el.value; return; }
+  if (el.id === 'photo-file') { if (isChange && el.files && el.files[0]) readPhoto(el.files[0]); if (isChange) el.value = ''; return; }
   if (el.id === 'restore-file') { if (isChange && el.files && el.files[0]) readBackup(el.files[0]); if (isChange) el.value = ''; return; }
   if (el.id === 'imp-text') {
     S.imp.text = el.value;
