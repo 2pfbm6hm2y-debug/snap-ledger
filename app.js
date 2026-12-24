@@ -883,24 +883,16 @@ function catState(c, P) {
   if (paced) return { k: 'good', icon: ICON.ok, label: 'On track', text: plan - v < 0.5 ? 'On plan' : `${money(plan - v)} under plan`, long: plan - v < 0.5 ? 'Right on today\'s plan' : `${money(plan - v)} under today's plan` };
   return { k: 'good', icon: ICON.ok, label: P.past ? 'Within budget' : 'On track', text: `${money(left)} ${P.past ? 'under' : 'left'}` };
 }
-// The gap between spending and the plan, for the whole budget.
-function gapText(P, long) {
+// The gap between spending and today's plan, for the whole budget, also once it's all used up.
+function gapText(P) {
   const x = P.status;
   if (!x) return P.spentB > P.totalB + 0.004 ? `<span class="t-bad">${money(P.spentB - P.totalB)} over budget</span>` : `${money(P.totalB - P.spentB)} left`;
-  if (x.k === 'bad') return `<span class="t-bad">${money(x.over)} over budget${long && P.frac < 1 ? ` and ${money(x.ahead)} over today's plan` : ''}</span>`;
+  if (x.k === 'bad') return `<span class="t-bad">${P.isNow && P.frac < 1 ? `${money(x.ahead)} over today's plan` : `${money(x.over)} over budget`}</span>`;
   if (x.k === 'warn') return `<span class="t-warn">${money(x.ahead)} over today's plan</span>`;
   return `<span class="t-good">${P.isNow ? `${money(x.under)} under today's plan` : `${money(P.totalB - P.spentB)} under budget`}</span>`;
 }
 // Where the month's budgeted spending is likely to end, against the budget.
 const endGap = (end, budget) => { const d = end - budget; return Math.abs(d) < 0.5 ? 'on budget' : `${money(Math.abs(d))} ${d > 0 ? 'over' : 'under'} budget`; };
-// This month's likely end under the bar. Once the budget is used up, also how far spending is above
-// today's plan, since the line under the bar then says how far it's over the whole budget.
-function monthEndRows(P) {
-  const J = P.proj, x = P.status, over = J.budgeted > P.totalB + 0.5;
-  const ahead = x && x.k === 'bad' && P.frac < 1 ? `<div><span>Above today's plan</span><b class="num t-bad">${money(x.ahead)}</b></div>` : '';
-  const how = J.paced ? `<p class="hero-note">That's if you spend your <span class="num">${money(J.paced.daily0)}</span> daily budget from here.${J.paced.keepGain >= 0.5 ? ` Keeping to your allowance brings it to <span class="num">${money(J.budgeted - J.paced.keepGain)}</span>.` : ''}</p>` : '';
-  return `<div class="m-end">${ahead}<div><span>Likely month end</span><span><b class="num">≈${money(J.budgeted)}</b><small class="${over ? 't-bad' : ''}">${endGap(J.budgeted, P.totalB)}</small></span></div></div>${how}`;
-}
 // The big figure for a month without a daily allowance: what's left, or how far over it is.
 const leftBig = P => { const d = P.spentB - P.totalB, over = d > 0.004; return `<div class="hero-big${over ? ' t-bad' : ''}"><span class="num">${money(Math.abs(d))}</span><small>${over ? 'over budget' : 'left'}</small></div>`; };
 function heroSection(P) {
@@ -963,7 +955,6 @@ function heroSection(P) {
   h += `<div class="hbar${mk !== null || bk !== null ? ' marked' : ''}">${lab(mk, 'Today')}${lab(bk, 'Budget')}
       <div class="track lg">${endPct > pct ? `<div class="fill ${fk} proj" style="width:${endPct.toFixed(1)}%"></div>` : ''}<div class="fill ${fk}" style="width:${pct.toFixed(1)}%"></div>${tick(mk, '')}${tick(bk, ' bgt')}</div></div>
     ${P.future ? '' : `<div class="bar-sub"><span class="num">${money(P.spentB)} of ${money(P.totalB)}</span><span>${P.past ? `${Math.round(P.spentB / P.totalB * 100)}% of budget` : gapText(P)}</span></div>`}`;
-  if (P.proj) h += monthEndRows(P);
   const notes = [];
   if (P.isNow && P.overBills.length) notes.push(`${esc(listNames(P.overBills.map(c => c.name)))} ${P.overBills.length > 1 ? 'are' : 'is'} <span class="num">${money(P.overBills.reduce((n, c) => n + P.sp[c.id] - c.budget, 0))}</span> over budget, so there's less for daily spending.`);
   if (!P.past && P.due.length) notes.push(P.due.length > 3 ? `Still to come: <span class="num">${money(P.due.reduce((n, c) => n + c.budget, 0))}</span> in ${P.due.length} monthly bills.`
@@ -1035,7 +1026,7 @@ function statSheetHtml(id) {
   const tone = k => k === 'bad' ? 't-bad' : k === 'warn' ? 't-warn' : 't-good';
   if (all && P.totalB) {
     pill = P.future ? '<span class="pill idle">Not started</span>' : pillOf(P.status);
-    of = `of <span class="sm-num">${money(P.totalB)}</span>`; line = gapText(P, true);
+    of = `of <span class="sm-num">${money(P.totalB)}</span>`; line = gapText(P);
     if (P.perDay !== null) per = P.perDay < 0.5 ? 'Nothing left for daily spending.' : `<span class="num">${money(P.perDay)}</span> a day ${daysPhrase(P)}.`;
   } else if (all) {
     of = 'spent'; line = 'No budgets set';
