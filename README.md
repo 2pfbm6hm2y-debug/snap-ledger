@@ -97,9 +97,21 @@ against their own budget only and leaves them out of the daily pace, so they sta
 until they go over. If one comes in over budget, the difference comes out of what's left for daily
 spending. Projected savings count each one at its budget until it comes in higher.
 
+## A weekly allowance for weekdays and weekends
+
+In the **Budget** tab, **Weekly allowance** gives one category, usually food, an amount a day for
+weekdays and another for weekends, which can start on Friday or Saturday. Its monthly budget is then
+worked out from the calendar. Stats opens with what you can spend today and what's left this week.
+What you don't spend carries over until Sunday, going over comes out of the rest of the week, and
+Monday starts fresh. The cheer counts finished weeks instead of days. Days on a trip aren't counted,
+and refunds and cashback lower the month's spending but don't add to a week. Your other categories
+keep their own monthly budgets. You can also set how many **taxi rides** you want to take a month, and
+Stats counts them from names like Grab, Gojek and taxi. Each budget keeps its own allowance, so you
+can step it down from one month to the next.
+
 ## Stats
 
-Stats opens with today's allowance for your daily categories and what they've spent so
+Without a weekly allowance, Stats opens with today's allowance for your daily categories and what they've spent so
 far, with a cheer when you've kept within it on recent days. The allowance is your daily
 budget, or less when you need to make up for spending above plan or a monthly bill over
 budget. It never drops below half your daily budget, and whatever that leaves unmade comes out

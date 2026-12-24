@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.26.0';
+const APP_VERSION = '1.27.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -214,8 +214,10 @@ const plans = () => (st() && st().plans) || [];
 const planOn = ym => plans().filter(p => p.from <= ym).pop() || null;
 const planAt = from => plans().find(p => p.from === from) || null;
 // A category as a budget has it: its amount, and whether it's a monthly bill.
-const catIn = (c, p) => p ? Object.assign({}, c, { budget: p.budgets[c.id] || null, freq: p.monthly.includes(c.id) ? 'monthly' : undefined }) : c;
-const budgetCats = (ym = thisYm()) => { const p = planOn(ym); return cats().filter(c => c.type === 'exp').map(c => catIn(c, p)).filter(c => c.budget > 0); };
+const catRaw = (c, p) => p ? Object.assign({}, c, { budget: p.budgets[c.id] || null, freq: p.monthly.includes(c.id) ? 'monthly' : undefined }) : c;
+// With a weekly allowance, its category's budget is worked out from the calendar for the month asked for.
+const catIn = (c, p, ym) => { const a = allowIn(p); return a && a.cat === c.id ? Object.assign({}, c, { budget: allowMonth(a, ym || planMonth(p)), freq: undefined }) : catRaw(c, p); };
+const budgetCats = (ym = thisYm()) => { const p = planOn(ym); return cats().filter(c => c.type === 'exp').map(c => catIn(c, p, ym)).filter(c => c.budget > 0); };
 const incomeIn = p => { const v = p ? p.income : st().expIncome; return v > 0 ? v : 0; };
 const incomeOn = ym => incomeIn(planOn(ym));
 const billOn = (id, iso) => { const c = catById(id); return !!c && isMonthly(catIn(c, planOn(ymOf(iso)))); };
@@ -228,6 +230,56 @@ const targetText = () => { const p = openPlan(); return !incomeIn(p) ? 'Not set'
 // Monthly categories (c.freq === 'monthly') are bills that land once a month, like rent or utilities.
 // They're judged against their own budget only, not the daily pace.
 const isMonthly = c => !!c && c.freq === 'monthly';
+/* A weekly allowance gives one category, usually food, an amount for weekdays and one for weekends. It's
+   kept with each budget as allow: { cat, wd, we, from }, where from is the day the weekend starts (5 for
+   Friday, 6 for Saturday), so a new budget can change it. Weeks run Monday to Sunday and start fresh. */
+const allowRaw = p => (p ? p.allow : st() && st().allow) || {};
+const allowIn = p => { const a = allowRaw(p); return a.wd > 0 && a.we > 0 && catById(a.cat) ? a : null; };
+const allowOn = iso => allowIn(planOn(ymOf(iso)));
+const weekday = iso => new Date(iso + 'T00:00:00').getDay();
+const allowAmt = (a, iso) => { const d = weekday(iso); return d === 0 || d === 6 || (d === 5 && a.from !== 6) ? a.we : a.wd; };
+const allowMonth = (a, ym) => { let n = 0; for (let d = 1; d <= daysIn(ym); d++) n += allowAmt(a, ym + '-' + pad(d)); return round2(n); };
+const allowWeek = a => round2(a.from === 6 ? a.wd * 5 + a.we * 2 : a.wd * 4 + a.we * 3);
+const allowDays = a => a.from === 6 ? ['Monday to Friday', 'Saturday and Sunday'] : ['Monday to Thursday', 'Friday to Sunday'];
+// A category's budget for one day: its allowance, or an even share of the month.
+const dayShare = (c, iso) => { const a = allowOn(iso); return a && a.cat === c.id ? allowAmt(a, iso) : c.budget / daysIn(ymOf(iso)); };
+// A category's budget from one day of a month to another, both included.
+const shareFrom = (c, ym, d1, d2) => { let n = 0; for (let d = d1; d <= d2; d++) n += dayShare(c, ym + '-' + pad(d)); return round2(n); };
+// The week around a day. Days before the allowance began, or on a trip, aren't part of it. Refunds and
+// cashback count toward the month but not the week, so they don't make one week look roomy. What's left at
+// the start of the day is shared over the days left in proportion to their amounts, so spending less
+// raises the rest of the week and spending more lowers it.
+function weekInfo(iso) {
+  const mon = addDays(iso, -((weekday(iso) + 6) % 7)), days = [];
+  for (let k = 0; k < 7; k++) {
+    const d = addDays(mon, k), a = allowOn(d);
+    if (a && !tripOn(d)) days.push({ d, amt: allowAmt(a, d), sp: monthTx(ymOf(d)).reduce((n, t) => n + (t.type === 'exp' && t.d === d && t.cat === a.cat ? Math.max(0, spendAmt(t)) : 0), 0) });
+  }
+  if (!days.length) return null;
+  const sum = (f, v) => days.reduce((n, x) => n + (f(x.d) ? x[v] : 0), 0), day = days.find(x => x.d === iso);
+  const total = sum(() => true, 'amt'), spent = sum(() => true, 'sp'), rest = sum(d => d >= iso, 'amt');
+  const open = total - spent + (day ? day.sp : 0);
+  return { total: round2(total), spent: round2(spent), left: round2(total - spent), base: day ? day.amt : 0, on: day ? round2(day.sp) : 0,
+    limit: day ? round2(Math.max(0, open * day.amt / rest)) : null, rest, ratio: rest > 0 ? Math.max(0, open / rest) : 0, days };
+}
+// Finished weeks in a row within the allowance, and last week. Weeks spent wholly on a trip are skipped.
+function weekStreak() {
+  const first = allTx().reduce((m, t) => t.type === 'exp' && (!m || t.d < m) ? t.d : m, '');
+  let sun = addDays(todayISO(), -((weekday(todayISO()) + 6) % 7) - 1), streak = 0, last = null;
+  for (let i = 0; i < 60 && first && sun >= first && allowOn(sun); i++, sun = addDays(sun, -7)) {
+    const w = weekInfo(sun);
+    if (!w) continue;
+    if (!last) last = w;
+    if (w.spent > w.total + 0.5) break;
+    streak++;
+  }
+  return last ? { streak, last } : null;
+}
+// Taxi and ride-hailing trips, told apart by name. Food delivery from the same apps isn't a ride, nor is
+// one that someone else pays for.
+const RIDE_RE = /\b(grab(?!\s*-?(food|mart|express|gift))|gojek|taxi|cab(charge)?\b|cdg|comfort|citycab|uber(?!\s*eats)|lyft|ryde|tada|zig)/i;
+const ridesIn = p => { const n = p ? p.rides : st().rides; return n > 0 ? n : 0; };
+const ridesTaken = ym => monthTx(ym).filter(t => t.type === 'exp' && !isOutside(t.cat) && t.d <= todayISO() && spendAmt(t) > 1 && RIDE_RE.test(t.m || '')).length;
 const allTx = () => Object.values(mo()).reduce((a, m) => a.concat((m && m.txns) || []), []);
 const isLiab = a => !!a && a.kind === 'credit';
 const fmtDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: iso.slice(0, 4) === todayISO().slice(0, 4) ? undefined : 'numeric' });
@@ -805,18 +857,19 @@ function monthPlan(ym) {
   const dB = sum(daily, c => c.budget), dSp = sum(daily, v);
   const totalB = sum(withB, c => c.budget), spentB = sum(withB, v);
   const mOver = sum(monthly, c => Math.max(0, v(c) - c.budget));
-  const plan = dB * Math.min(1, Math.max(0, frac)) + sum(monthly, c => Math.min(v(c), c.budget));
+  const paceTo = c => shareFrom(c, ym, 1, day);
+  const plan = sum(daily, paceTo) + sum(monthly, c => Math.min(v(c), c.budget));
   const daysLeft = isNow ? days - day + 1 : 0;
   const todaySp = isNow ? spentOn(ym, today, new Set(daily.map(c => c.id))) : 0;
   const unb = Object.keys(sp).filter(id => Math.abs(sp[id]) > 0.004 && !isOutside(id) && !withB.some(c => c.id === id)).sort((a, b) => sp[b] - sp[a]);
   return {
     ym, isNow, past, future, days, day, frac, daysLeft, sp, withB, daily, monthly,
-    dB, totalB, spentB, plan, mOver, todaySp,
+    dB, totalB, spentB, plan, mOver, todaySp, paceTo,
+    allow: allowIn(planOn(ym)), week: isNow && allowOn(today) ? weekInfo(today) : null,
     // A day's share counts today in full, so it's worked out from spending before today: it holds
     // steady through the day and equals the plan when you're on pace.
     perDay: daysLeft && dB > 0 ? dayLimit(today).limit : null,
     todayInfo: daysLeft && dB > 0 ? dayLimit(today) : null,
-    planned: dB / days,
     status: totalB && !future ? budgetStatus(spentB, totalB, frac, plan) : null,
     due: past ? [] : monthly.filter(c => v(c) <= 0.004),
     overBills: monthly.filter(c => v(c) > c.budget + 0.004),
@@ -870,9 +923,13 @@ function dailyStreak() {
   return weekDays ? { streak, week, weekDays, yesterday } : null;
 }
 function cheerLine() {
-  const k = dailyStreak();
+  const weekly = !!allowOn(todayISO()), k = weekly ? weekStreak() : dailyStreak();
   if (!k) return '';
   let head = '', sub = '';
+  if (weekly) {
+    if (k.streak >= 2) { head = `${k.streak} weeks in a row`; sub = `Within your weekly allowance. ${k.streak >= 4 ? "That's a great run!" : 'Keep it going!'}`; }
+    else if (k.streak === 1) { head = 'Good week last week'; sub = `You spent ${money(k.last.spent)} of your ${money(k.last.total)} allowance.`; }
+  } else
   if (k.streak >= 2) { head = `${k.streak} days in a row`; sub = `Within your allowance each day. ${k.streak >= 7 ? "That's a great run!" : 'Keep it going!'}`; }
   else if (k.streak === 1) { head = 'Good day yesterday'; sub = `You spent ${money(k.yesterday.spent)} of your ${money(k.yesterday.limit)} allowance.`; }
   else if (k.weekDays >= 4 && k.week >= Math.ceil(k.weekDays / 2)) { head = `${k.week} of the last ${k.weekDays} days`; sub = 'Within your allowance. Nice and steady.'; }
@@ -894,9 +951,9 @@ const pillOf = x => x ? `<span class="pill ${x.k}">${x.icon || ''}${esc(x.label)
 // A category against its own budget: one status, in words, the same for daily and monthly ones.
 // Monthly bills aren't paced, so they stay on track until they go over budget.
 function catState(c, P) {
-  const v = P.sp[c.id] || 0, left = c.budget - v, paced = !isMonthly(c) && P.isNow, plan = c.budget * P.frac;
+  const v = P.sp[c.id] || 0, left = c.budget - v, paced = !isMonthly(c) && P.isNow, plan = paced ? P.paceTo(c) : 0;
   if (v > c.budget + 0.004) return { k: 'bad', icon: ICON.over, label: 'Over', text: `${money(v - c.budget)} over`, long: `${money(v - c.budget)} over budget${paced && P.frac < 1 ? ` and ${money(v - plan)} over today's plan` : ''}` };
-  if (paced && v > plan + 0.004) return { k: 'warn', icon: ICON.warn, label: 'At risk', text: `${money(v - c.budget * P.frac)} over plan`, long: `${money(v - c.budget * P.frac)} over today's plan` };
+  if (paced && v > plan + 0.004) return { k: 'warn', icon: ICON.warn, label: 'At risk', text: `${money(v - plan)} over plan`, long: `${money(v - plan)} over today's plan` };
   // On track this month: how far under today's plan, the same measure as "over plan".
   if (paced) return { k: 'good', icon: ICON.ok, label: 'On track', text: plan - v < 0.5 ? 'On plan' : `${money(plan - v)} under plan`, long: plan - v < 0.5 ? 'Right on today\'s plan' : `${money(plan - v)} under today's plan` };
   return { k: 'good', icon: ICON.ok, label: P.past ? 'Within budget' : 'On track', text: `${money(left)} ${P.past ? 'under' : 'left'}` };
@@ -913,10 +970,38 @@ function gapText(P) {
 const endGap = (end, budget) => { const d = end - budget; return Math.abs(d) < 0.5 ? 'on budget' : `${money(Math.abs(d))} ${d > 0 ? 'over' : 'under'} budget`; };
 // The big figure for a month without a daily allowance: what's left, or how far over it is.
 const leftBig = P => { const d = P.spentB - P.totalB, over = d > 0.004; return `<div class="hero-big${over ? ' t-bad' : ''}"><span class="num">${money(Math.abs(d))}</span><small>${over ? 'over budget' : 'left'}</small></div>`; };
+function ridesRow(ym) {
+  const max = ridesIn(planOn(ym)), n = max ? ridesTaken(ym) : 0;
+  return max ? `<div class="rides"><span>Rides this month</span><span class="num${n > max ? ' t-bad' : ''}">${n > max ? `${n}, ${n - max} over your ${max}` : `${n} of ${max} used`}</span></div>` : '';
+}
+// Today and this week against the weekly allowance, then rides, and a cheer for finished weeks.
+function weekHero(P) {
+  const w = P.week, a = P.allow, today = todayISO(), name = esc(catName(a.cat)), end = addDays(today, (7 - weekday(today)) % 7);
+  const bar = (sp, of) => `<div class="track lg" style="margin-top:12px"><div class="fill ${sp > of + 0.004 ? 'bad' : 'good'}" style="width:${(of > 0.004 ? Math.min(100, sp / of * 100) : sp > 0.004 ? 100 : 0).toFixed(1)}%"></div></div>`;
+  const left = (sp, of) => `<span class="${sp > of + 0.004 ? 't-bad' : 't-good'}">${sp > of + 0.004 ? `${money(sp - of)} over` : `${money(of - sp)} left`}</span>`;
+  let h = `<div class="hero-top"><span class="hero-k">Today</span><span class="hero-day">${esc(dayLabel(today))}</span></div>`;
+  if (w && w.limit !== null) {
+    const d = w.limit - w.base;
+    h += `<div class="hero-big"><span class="num">${money(w.limit)}</span><small>allowance today</small></div>
+      ${bar(w.on, w.limit)}
+      <div class="bar-sub"><span>${w.on > 0.004 ? `<span class="num">${money(w.on)}</span> spent so far` : 'Nothing spent yet'}</span>${left(w.on, w.limit)}</div>
+      <p class="hero-note">For ${name}: <span class="num">${money(a.wd)}</span> a day ${allowDays(a)[0]}, <span class="num">${money(a.we)}</span> ${allowDays(a)[1]}.${
+        w.limit < 0.5 ? ` This week's allowance is used up. A new week starts on Monday.` : d >= 0.5 ? ' Today has more because you spent less earlier this week.' : d <= -0.5 ? ' Today has less to make up for spending more earlier this week.' : ''}</p>`;
+  } else {
+    const trip = tripOn(today);
+    h += `<p class="hero-sub">${trip ? `You're on ${esc(trip.name)}, so there's no ${name} allowance today.` : 'No allowance today.'}</p>`;
+  }
+  if (w) h += `<div class="hero-month"><div class="hero-top"><span class="hero-k">This week</span><span class="hero-day">Until ${esc(dayLabel(end))}</span></div>
+      <div class="hero-big wk${w.left < -0.004 ? ' t-bad' : ''}"><span class="num">${money(Math.abs(w.left))}</span><small>${w.left < -0.004 ? 'over this week' : 'left this week'}</small></div>
+      ${bar(w.spent, w.total)}
+      <div class="bar-sub"><span class="num">${money(w.spent)} of ${money(w.total)}</span></div></div>`;
+  return h + `${ridesRow(P.ym)}${cheerLine()}<div class="hero-month"><div class="hero-top"><span class="hero-k">This month</span>${pillOf(P.status)}</div>`;
+}
 function heroSection(P) {
   const ym = P.ym, mName = monthName(ym), today = P.isNow && P.perDay !== null;
   let h = `<section class="sec hero">`;
-  if (today) {
+  if (today && P.allow) h += weekHero(P);
+  else if (today) {
     // Today: what daily categories can spend, what they've spent so far, and a cheer for recent days.
     const lim = P.perDay, sp = P.todaySp, over = sp > lim + 0.004;
     const pct = lim > 0.004 ? Math.min(100, sp / lim * 100) : sp > 0.004 ? 100 : 0;
@@ -934,7 +1019,7 @@ function heroSection(P) {
         const keep = !over && atLeast('plan') && savingsSince() ? ` Keep to it and projected savings go up <span class="num">${money(I.daily - lim)}</span> by tomorrow.` : '';
         return base + (lim < 0.5 ? ` There's no allowance left this month, after ${why}.` : I.floored ? ` Today's allowance is half that, the lowest it goes, to make up for ${why}.` : ` Today's allowance is lower to make up for ${why}.`) + keep;
       })()}</p>
-      ${cheerLine()}
+      ${ridesRow(P.ym)}${cheerLine()}
       <div class="hero-month"><div class="hero-top"><span class="hero-k">This month</span>${pillOf(P.status)}</div>`;
   } else {
     h += `<div class="hero-top"><span class="hero-k">${P.isNow ? `Day ${P.day} of ${P.days}` : esc(mName)}</span>${P.future && P.totalB ? '<span class="pill idle">Not started</span>' : pillOf(P.status)}</div>`;
@@ -974,7 +1059,7 @@ function heroSection(P) {
       <div class="track lg">${endPct > pct ? `<div class="fill ${fk} proj" style="width:${endPct.toFixed(1)}%"></div>` : ''}<div class="fill ${fk}" style="width:${pct.toFixed(1)}%"></div>${tick(mk, '')}${tick(bk, ' bgt')}</div></div>
     ${P.future ? '' : `<div class="bar-sub"><span class="num">${money(P.spentB)} of ${money(P.totalB)}</span><span>${P.past ? `${Math.round(P.spentB / P.totalB * 100)}% of budget` : gapText(P)}</span></div>`}`;
   const notes = [];
-  if (P.isNow && P.overBills.length) notes.push(`${esc(listNames(P.overBills.map(c => c.name)))} ${P.overBills.length > 1 ? 'are' : 'is'} <span class="num">${money(P.overBills.reduce((n, c) => n + P.sp[c.id] - c.budget, 0))}</span> over budget, so there's less for daily spending.`);
+  if (P.isNow && P.overBills.length) notes.push(`${esc(listNames(P.overBills.map(c => c.name)))} ${P.overBills.length > 1 ? 'are' : 'is'} <span class="num">${money(P.overBills.reduce((n, c) => n + P.sp[c.id] - c.budget, 0))}</span> over budget${P.allow ? '' : ", so there's less for daily spending"}.`);
   if (!P.past && P.due.length) notes.push(P.due.length > 3 ? `Still to come: <span class="num">${money(P.due.reduce((n, c) => n + c.budget, 0))}</span> in ${P.due.length} monthly bills.`
     : `Still to come: ${P.due.map(c => `${esc(c.name)} <span class="num">${money(c.budget)}</span>`).join(', ')}.`);
   if (notes.length) h += notes.map(n => `<p class="hero-note">${n}</p>`).join('');
@@ -1005,7 +1090,7 @@ function spendingSection(P) {
     const v = P.sp[c.id] || 0, x = catState(c, P), mon = isMonthly(c);
     return `<button class="crow" data-act="stat-open" data-id="${esc(c.id)}" aria-label="${esc(c.name)}${mon ? ', monthly' : ''}: ${money(v)} of ${money(c.budget)}, ${esc(x.text)}">
       <span class="crow-top"><span class="crow-name">${esc(c.name)}${mon ? '<span class="bar-tag">Monthly</span>' : ''}</span><span class="crow-st ${x.k}">${esc(x.text)}</span></span>
-      <span class="track"><span class="fill ${x.k}" style="width:${Math.min(100, Math.max(0, v / c.budget * 100)).toFixed(1)}%"></span>${!mon && P.isNow && P.frac < 1 ? `<span class="tick" style="left:${(P.frac * 100).toFixed(1)}%"></span>` : ''}</span>
+      <span class="track"><span class="fill ${x.k}" style="width:${Math.min(100, Math.max(0, v / c.budget * 100)).toFixed(1)}%"></span>${!mon && P.isNow && P.frac < 1 ? `<span class="tick" style="left:${(P.paceTo(c) / c.budget * 100).toFixed(1)}%"></span>` : ''}</span>
       <span class="crow-amt num">${money(v)} of ${money(c.budget)}</span>${CHEV}</button>`;
   }).join('');
   if (P.unb.length) {
@@ -1034,6 +1119,7 @@ function statSheet(el, s) {
   moneyDp = 0;
   try { el.innerHTML = statSheetHtml(s.id); } finally { moneyDp = null; }
 }
+const weekText = (P, named) => !P.week ? '' : `${P.week.limit !== null ? `${named ? esc(catName(P.allow.cat)) + ': ' : ''}<span class="num">${money(P.week.limit)}</span> for today, ` : ''}<span class="num">${money(Math.max(0, P.week.left))}</span> left this week.`;
 function statSheetHtml(id) {
   const ym = S.month, P = monthPlan(ym), all = id === 'all', c = all ? null : P.withB.find(x => x.id === id) || catById(id);
   const mName = monthName(ym), budgeted = !all && P.withB.some(x => x.id === id), mon = budgeted && isMonthly(c);
@@ -1045,14 +1131,16 @@ function statSheetHtml(id) {
   if (all && P.totalB) {
     pill = P.future ? '<span class="pill idle">Not started</span>' : pillOf(P.status);
     of = `of <span class="sm-num">${money(P.totalB)}</span>`; line = gapText(P);
-    if (P.perDay !== null) per = P.perDay < 0.5 ? 'Nothing left for daily spending.' : `<span class="num">${money(P.perDay)}</span> a day ${daysPhrase(P)}.`;
+    if (P.allow && P.isNow) per = weekText(P, true);
+    else if (P.perDay !== null) per = P.perDay < 0.5 ? 'Nothing left for daily spending.' : `<span class="num">${money(P.perDay)}</span> a day ${daysPhrase(P)}.`;
   } else if (all) {
     of = 'spent'; line = 'No budgets set';
   } else if (budgeted) {
     const x = catState(c, P);
     pill = pillOf(x);
     of = `of <span class="sm-num">${money(c.budget)}</span>`; line = `<span class="${tone(x.k)}">${esc(x.long || x.text)}</span>`;
-    if (!mon && P.isNow) {
+    if (P.isNow && P.allow && P.allow.cat === id) per = weekText(P);
+    else if (!mon && P.isNow) {
       const before = v - spentOn(ym, todayISO(), new Set([id])), left = Math.min(c.budget / P.days, Math.max(0, c.budget - before) / P.daysLeft);
       per = left < 0.5 ? `Nothing left ${P.daysLeft === 1 ? 'for today' : 'for the rest of the month'}.` : `<span class="num">${money(left)}</span> a day ${daysPhrase(P)}.`;
     } else if (mon) per = 'Paid monthly, so it has no daily budget.';
@@ -1067,8 +1155,8 @@ function statSheetHtml(id) {
   // doesn't read as a blowout. A category with a daily budget is measured against its share a day.
   const dailyIds = P.daily.length ? P.daily : P.withB;
   const calIds = all ? (P.totalB ? new Set(dailyIds.map(x => x.id)) : null) : new Set([id]);
-  const calB = all ? (P.totalB && P.daily.length ? P.dB : 0) : budgeted && !mon ? c.budget : 0;
-  const cal = calendar(ym, calIds ? (k => calIds.has(k)) : (k => !isOutside(k)), calB / P.days, all ? 'all' : id);
+  const calCats = all ? (P.totalB ? P.daily : []) : budgeted && !mon ? [c] : [];
+  const cal = calendar(ym, calIds ? (k => calIds.has(k)) : (k => !isOutside(k)), calCats.length ? (iso => calCats.reduce((n, x) => n + dayShare(x, iso), 0)) : null, all ? 'all' : id);
   // Six months: the whole budget, or this category, against its budget line.
   // Each month is measured against the budget it had then.
   const tCats = m => { const b = budgetCats(m); return all ? (b.length ? b : P.withB) : b.filter(x => x.id === id); };
@@ -1084,22 +1172,24 @@ function statSheetHtml(id) {
     <div class="st-sec"><div class="sec-h"><h3>Last six months</h3>${split ? '<span class="sec-r">Whole budget</span>' : ''}</div>${tr}</div>
     <div class="sheet-actions st-acts"><button class="btn" data-act="stat-ledger" data-id="${esc(id)}">See transactions</button><button class="btn primary" data-act="close-sheet">Done</button></div>`;
 }
-// The month as a calendar of each day's spending. With a daily budget (allow), days above it are
+// The month as a calendar of each day's spending. With a budget for each day (budgetFor), days above it are
 // shaded by how far above: up to 25%, 75%, 150%, and beyond.
-function calendar(ym, inSel, allow, cid) {
+function calendar(ym, inSel, budgetFor, cid) {
   const days = daysIn(ym), nowYm = ymOf(todayISO());
   const upto = ym < nowYm ? days : ym > nowYm ? 0 : new Date().getDate();
   const byDay = new Array(days + 1).fill(0);
   monthTx(ym).forEach(t => { if (t.type === 'exp' && inSel(t.cat)) byDay[+t.d.slice(8, 10)] += spendAmt(t); });
-  const paced = allow > 0;
+  const paced = !!budgetFor, first = paced ? budgetFor(ym + '-01') : 0;
+  let same = true;
   let overDays = 0;
   const lead = (new Date(ym + '-01T00:00:00').getDay() + 6) % 7;
   const short = x => x >= 9999.5 ? Math.round(x / 1000) + 'k' : Math.round(x).toLocaleString('en-SG');
   let cells = '';
   for (let k = 0; k < lead; k++) cells += '<span class="cal-d blank"></span>';
   for (let d = 1; d <= days; d++) {
-    const x = round2(byDay[d]), iso = ym + '-' + pad(d), fut = d > upto, over = paced && !fut && x > allow + 0.004;
+    const x = round2(byDay[d]), iso = ym + '-' + pad(d), fut = d > upto, allow = paced ? budgetFor(iso) : 0, over = paced && !fut && x > allow + 0.004;
     if (over) overDays++;
+    if (Math.abs(allow - first) > 0.004) same = false;
     const ratio = paced ? x / allow : 0;
     const heat = ratio <= 1.25 ? 'h1' : ratio <= 1.75 ? 'h2' : ratio <= 2.5 ? 'h3' : 'h4';
     const cls = over ? 'over ' + heat : fut ? 'fut' : x > 0.004 ? 'in' : 'zero';
@@ -1107,7 +1197,7 @@ function calendar(ym, inSel, allow, cid) {
     cells += `<button class="cal-d ${cls}${fut && x > 0.004 ? ' ahead' : ''}" data-act="drill-day" data-id="${esc(cid)}" data-d="${iso}" aria-label="${esc(label)}"${fut && x <= 0.004 ? ' disabled' : ''}><span class="cal-n">${d}</span><span class="cal-v">${x > 0.004 ? short(x) : ''}</span></button>`;
   }
   const note = !upto ? `${esc(monthName(ym))} hasn't started.`
-    : paced ? (overDays ? `Above the daily budget of <span class="num">${money(allow)}</span> on <b>${overDays} of ${upto}</b> day${upto === 1 ? '' : 's'}. Darker days went further above it.` : `Within the daily budget of <span class="num">${money(allow)}</span> every day${ym === nowYm ? ' so far' : ''}.`)
+    : paced ? (overDays ? `Above ${same ? `the daily budget of <span class="num">${money(first)}</span>` : "that day's budget"} on <b>${overDays} of ${upto}</b> day${upto === 1 ? '' : 's'}. Darker days went further above it.` : `Within ${same ? `the daily budget of <span class="num">${money(first)}</span>` : "that day's budget"} every day${ym === nowYm ? ' so far' : ''}.`)
     : 'Tap a day to see what was spent.';
   return `<div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="cal-w">${w}</span>`).join('')}${cells}</div><p class="st-note">${note}</p>`;
 }
@@ -1154,14 +1244,14 @@ function projectMonth(ym) {
   let spend = 0, paced = null;
   const ends = {};
   if (ym === ymOf(today) && daily.length) {
-    const days = daysIn(ym), n = days - (+today.slice(8, 10)) + 1, above = [];
+    const days = daysIn(ym), dNow = +today.slice(8, 10), n = days - dNow + 1, above = [], A = allowOn(today);
     let beforeT = 0, onT = 0, d0T = 0, rest = 0, laterT = 0;
     daily.forEach(c => {
-      const d0 = c.budget / days;
+      const d0 = dayShare(c, today);
       let before = 0, on = 0, later = 0;
       monthTx(ym).forEach(t => { if (t.type === 'exp' && t.cat === c.id) { const a = spendAmt(t); if (t.d < today) before += a; else if (t.d === today) on += a; else later += a; } });
       // Days after today: the daily budget, or what's already dated for them if more.
-      const r = Math.max(later, d0 * (n - 1));
+      const r = Math.max(later, shareFrom(c, ym, dNow + 1, days));
       beforeT += before; onT += on; d0T += d0; rest += r; laterT += later;
       ends[c.id] = round2(before + Math.max(on, d0) + r);
       if (ends[c.id] > c.budget + 0.5) above.push(c);
@@ -1170,8 +1260,11 @@ function projectMonth(ym) {
     spend += proj;
     b.forEach(c => { if (isMonthly(c)) spend += Math.max(c.budget, sp[c.id] || 0); });
     // keepGain: how much more you'd save by keeping to the allowance every day left, rather than the daily budget.
-    const keepGain = Math.max(0, proj - (beforeT + Math.max(onT, limit) + Math.max(laterT, limit * (n - 1))));
-    paced = { daily0: daily.reduce((n, c) => n + c.budget, 0) / days, above, overBills: b.filter(c => isMonthly(c) && (sp[c.id] || 0) > c.budget + 0.004), limit, keepGain };
+    // With a weekly allowance, it's what the rest of this week gives back for spending more earlier in it.
+    const w = A && weekInfo(today);
+    const keepGain = A ? (w ? w.days.filter(x => x.d >= today && ymOf(x.d) === ym).reduce((g, x) => { const lim = x.amt * Math.min(1, w.ratio); return g + (x.d === today ? Math.max(x.sp, x.amt) - Math.max(x.sp, lim) : x.amt - lim); }, 0) : 0)
+      : Math.max(0, proj - (beforeT + Math.max(onT, limit) + Math.max(laterT, limit * (n - 1))));
+    paced = { weekly: !!A, daily0: daily.reduce((n, c) => n + c.budget, 0) / days, above, overBills: b.filter(c => isMonthly(c) && (sp[c.id] || 0) > c.budget + 0.004), limit, keepGain };
   } else b.forEach(c => { spend += Math.max(c.budget, sp[c.id] || 0); });
   // Where the budgeted categories end up on their own, to compare with the month's budget.
   const budgeted = round2(spend);
@@ -1191,7 +1284,7 @@ function projectAtStart(iso) {
     if (t.type === 'inc') inc += t.amt;
     else if (t.type === 'exp') sp[t.cat] = (sp[t.cat] || 0) + spendAmt(t);
   });
-  b.forEach(c => { spend += isMonthly(c) ? Math.max(c.budget, sp[c.id] || 0) : (sp[c.id] || 0) + c.budget / days * left; });
+  b.forEach(c => { spend += isMonthly(c) ? Math.max(c.budget, sp[c.id] || 0) : (sp[c.id] || 0) + shareFrom(c, ym, days - left + 1, days); });
   Object.keys(sp).forEach(id => { if (!b.some(c => c.id === id) && !isOutside(id)) spend += sp[id]; });
   return Math.max(inc, exp) - spend;
 }
@@ -1237,7 +1330,7 @@ function savingsSection(ym) {
   // How gross savings is worked out, then straight below it, how that compares with the target.
   const everyday = round2(cur.sp - cur.special);
   h += `<p class="sv-note">${ahead
-    ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats(ym).length ? 'if every budget is used up' : 'so far'}, before special spending.`
+    ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced && cur.paced.weekly ? 'if you keep to your allowance and daily budgets from today' : cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats(ym).length ? 'if every budget is used up' : 'so far'}, before special spending.`
     : `Income <span class="num">${money(cur.inc)}</span> − spending <span class="num">${money(everyday)}</span>, before special spending.`}</p>`;
   if (target && hit) h += `<p class="sv-why">That reaches your target.</p>`;
   if (target && ahead && !hit) {
@@ -1251,9 +1344,9 @@ function savingsSection(ym) {
       why = listNames([P.above.length ? `${P.above.length > 2 ? 'daily spending' : esc(listNames(P.above.map(c => c.name)))} running above plan` : '', P.overBills.length ? `${esc(listNames(P.overBills.map(c => c.name)))} going over budget` : '', extra > 0.5 ? 'spending outside your budgets' : ''].filter(Boolean));
       // The best case: keeping to the allowance every day left. It stops at half the daily budget, so
       // that may not close the whole gap.
-      fix = P.keepGain >= gap - 0.5 ? 'Staying within your daily allowance makes it up.'
-        : P.keepGain >= 0.5 ? `Staying within your daily allowance brings it to <span class="num">${money(saved + P.keepGain)}</span>.`
-        : `To hit the target, spend <span class="num">${money(gap)}</span> less than your daily budget allows over the rest of the month.`;
+      fix = P.keepGain >= gap - 0.5 ? `Staying within your ${P.weekly ? 'weekly' : 'daily'} allowance makes it up.`
+        : P.keepGain >= 0.5 ? `Staying within your ${P.weekly ? 'weekly' : 'daily'} allowance brings it to <span class="num">${money(saved + P.keepGain)}</span>.`
+        : `To hit the target, spend <span class="num">${money(gap)}</span> less than your ${P.weekly ? 'budgets allow' : 'daily budget allows'} over the rest of the month.`;
     } else {
       const room = b.reduce((n, c) => n + Math.max(0, c.budget - (sp[c.id] || 0)), 0), over = b.filter(c => (sp[c.id] || 0) > c.budget + 0.004);
       why = listNames([over.length ? `${esc(listNames(over.map(c => c.name)))} going over budget` : '', extra > 0.5 ? 'spending outside your budgets' : ''].filter(Boolean));
@@ -1445,9 +1538,9 @@ function savePlan() {
   if (planAt(from) && planAt(from) !== p) return toast(`You already have a budget starting in ${monthLabel(from)}.`);
   if (p) p.from = from;
   else {
-    const src = planOn(from), c = cats().filter(x => x.type === 'exp').map(x => catIn(x, src)), budgets = {};
+    const src = planOn(from), c = cats().filter(x => x.type === 'exp').map(x => catRaw(x, src)), budgets = {}, a = allowRaw(src);
     c.forEach(x => { if (x.budget > 0) budgets[x.id] = x.budget; });
-    st().plans = plans().concat({ from, budgets, monthly: c.filter(isMonthly).map(x => x.id), income: incomeIn(src) || null });
+    st().plans = plans().concat(Object.assign({ from, budgets, monthly: c.filter(isMonthly).map(x => x.id), income: incomeIn(src) || null }, a.cat ? { allow: clone(a) } : {}, ridesIn(src) ? { rides: ridesIn(src) } : {}));
   }
   st().plans.sort((a, b) => a.from.localeCompare(b.from));
   S.bgtFrom = from; saveSettings(); closeSheet(); render(); window.scrollTo(0, 0);
@@ -1458,21 +1551,63 @@ function removePlan() {
   if (!st().plans.length) delete st().plans;
   S.bgtFrom = null; saveSettings(); closeSheet(); render(); window.scrollTo(0, 0); toast('Budget removed.');
 }
+// The weekly allowance in the Budget tab. It turns on once both amounts are in.
+const allowCat = p => { const a = allowRaw(p), list = cats().filter(c => c.type === 'exp'); return (list.find(c => c.id === a.cat) || list.find(c => /food|dining|meal/i.test(c.name)) || list[0] || {}).id || ''; };
+function allowHint(p) {
+  const a = allowIn(p), ym = planMonth(p);
+  return a ? `<span class="num">${money(allowWeek(a), 0)}</span> a week. In ${esc(monthLabel(ym))} that makes a budget of <span class="num">${money(allowMonth(a, ym), 0)}</span>. It changes a little each month with the number of weekends.` : 'Fill in both amounts to turn it on.';
+}
+function allowSection(p) {
+  const a = allowRaw(p), from = a.from === 6 ? 6 : 5, days = allowDays({ from });
+  return `<section class="sec" id="allow"><div class="sec-h"><h2>Weekly allowance</h2></div>
+    <p class="muted" style="font-size:13px;margin:0 0 12px">For one category, usually food. Set an amount a day for weekdays and another for weekends. What you don't spend carries over until Sunday, going over comes out of the rest of the week, and Monday starts fresh. Your other categories keep their own monthly budgets.</p>
+    <div class="bgt-edit">
+      <label for="al-cat">Category</label><select class="in" id="al-cat" data-set="allow">${cats().filter(c => c.type === 'exp').map(c => `<option value="${esc(c.id)}"${c.id === allowCat(p) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <label for="al-from">Weekend starts on</label><select class="in" id="al-from" data-set="allow"><option value="5"${from === 5 ? ' selected' : ''}>Friday</option><option value="6"${from === 6 ? ' selected' : ''}>Saturday</option></select>
+      <label for="al-wd">A day, <span id="al-wd-l">${days[0]}</span></label><input class="in num" id="al-wd" data-set="allow" inputmode="decimal" placeholder="Not set" value="${a.wd > 0 ? a.wd : ''}">
+      <label for="al-we">A day, <span id="al-we-l">${days[1]}</span></label><input class="in num" id="al-we" data-set="allow" inputmode="decimal" placeholder="Not set" value="${a.we > 0 ? a.we : ''}">
+      <label for="al-rides">Taxi rides a month</label><input class="in num" id="al-rides" data-set="allow" inputmode="numeric" placeholder="No limit" value="${ridesIn(p) || ''}">
+    </div>
+    <p class="muted" id="al-hint" style="font-size:13px;margin:12px 0 0">${allowHint(p)}</p>
+  </section>`;
+}
+// Saves the section and updates the figures around it in place, so moving to the next box keeps its focus.
+function saveAllow() {
+  const p = openPlan(), at = p || st(), num = id => { const v = parseAmt($(id).value); return v > 0 ? round2(v) : null; };
+  const a = { cat: $('#al-cat').value, wd: num('#al-wd'), we: num('#al-we'), from: +$('#al-from').value }, r = Math.round(num('#al-rides') || 0);
+  if (a.wd || a.we) at.allow = a; else delete at.allow;
+  if (r > 0) at.rides = r; else delete at.rides;
+  saveSettings();
+  $('#al-wd').value = a.wd || ''; $('#al-we').value = a.we || ''; $('#al-rides').value = r || '';
+  const days = allowDays(a), on = allowIn(p);
+  $('#al-wd-l').textContent = days[0]; $('#al-we-l').textContent = days[1]; $('#al-hint').innerHTML = allowHint(p);
+  cats().filter(c => c.type === 'exp').forEach(c => {
+    const x = catIn(c, p), f = document.getElementById('b-' + c.id), mine = !!on && on.cat === c.id;
+    if (f) { f.disabled = mine; f.value = x.budget > 0 ? x.budget : ''; }
+    const chip = document.querySelector(`[data-act="toggle-monthly"][data-id="${CSS.escape(c.id)}"]`); if (chip) chip.hidden = mine;
+  });
+  budgetTotals(p);
+}
+function budgetTotals(p) {
+  const t = $('#bgt-total'); if (t) t.textContent = money(cats().filter(x => x.type === 'exp').map(x => catIn(x, p)).reduce((s, x) => s + (x.budget > 0 ? x.budget : 0), 0), 0);
+  const g = $('#s-tgt-v'); if (g) g.textContent = targetText();
+}
 function vBudget() {
-  const p = openPlan(), inB = cats().filter(c => c.type === 'exp').map(c => catIn(c, p));
+  const p = openPlan(), al = allowIn(p), inB = cats().filter(c => c.type === 'exp').map(c => catIn(c, p));
   const total = inB.reduce((s, c) => s + (c.budget > 0 ? c.budget : 0), 0);
   return `<section class="sec"><div class="sec-h"><h2>Monthly budgets</h2></div>
     ${planPicker(p)}
     <p class="muted" style="font-size:13px;margin:0 0 12px">How much you plan to spend in each category. Leave a box empty for no budget. Changes save as you go, and your progress shows on the Stats tab.</p>
     <div class="bgt-edit">${inB.map(c => `<label for="b-${esc(c.id)}">${esc(c.name)}</label>
-      <input class="in num" id="b-${esc(c.id)}" data-set="budget" data-id="${esc(c.id)}" inputmode="decimal" placeholder="No budget" value="${c.budget > 0 ? c.budget : ''}">`).join('')}
+      <input class="in num" id="b-${esc(c.id)}" data-set="budget" data-id="${esc(c.id)}" inputmode="decimal" placeholder="No budget" value="${c.budget > 0 ? c.budget : ''}"${al && al.cat === c.id ? ' disabled' : ''}>`).join('')}
       <b class="bgt-total-l">Total per month</b><span class="num bgt-total" id="bgt-total">${money(total, 0)}</span>
     </div>
     <p class="muted" style="font-size:13px;margin:14px 0 0">Add, rename, reorder or remove categories in Settings.</p>
   </section>
+  ${allowSection(p)}
   <section class="sec"><div class="sec-h"><h2>Paid once a month</h2></div>
     <p class="muted" style="font-size:13px;margin:0 0 12px">For bills that land once a month, like rent, tithe or utilities. They can be spread over several payments. Stats checks them against their own budget only and leaves them out of the daily pace. Tap a category to switch it between daily and monthly.</p>
-    <div class="chips wrap" role="group" aria-label="Categories paid once a month">${inB.map(c => `<button class="chip${isMonthly(c) ? ' on' : ''}" data-act="toggle-monthly" data-id="${esc(c.id)}" aria-pressed="${isMonthly(c) ? 'true' : 'false'}">${esc(c.name)}</button>`).join('')}</div>
+    <div class="chips wrap" role="group" aria-label="Categories paid once a month">${inB.map(c => `<button class="chip${isMonthly(c) ? ' on' : ''}" data-act="toggle-monthly" data-id="${esc(c.id)}"${al && al.cat === c.id ? ' hidden' : ''} aria-pressed="${isMonthly(c) ? 'true' : 'false'}">${esc(c.name)}</button>`).join('')}</div>
   </section>
   ${atLeast('plan') ? `<section class="sec"><div class="sec-h"><h2>Savings</h2></div>
     <p class="muted" style="font-size:13px;margin:0 0 12px">Your savings target is your expected income minus your monthly budgets, so keeping to every budget hits it. Stats projects how much you'll keep this month and tracks each month against it.</p>
@@ -2947,6 +3082,7 @@ document.addEventListener('click', e => {
       const c = catById(id);
       if (cats().filter(x => x.type === c.type).length <= 1) { toast('Keep at least one category of each type.'); break; }
       st().categories = cats().filter(x => x.id !== id);
+      [st()].concat(plans()).forEach(p => { if (p.allow && p.allow.cat === id) delete p.allow; });
       plans().forEach(p => { delete p.budgets[id]; p.monthly = p.monthly.filter(x => x !== id); });
       saveSettings();
       if (S.sheet && S.sheet.kind === 'spcat') { closeSheet(); toast(`${c.name} removed.`); } else renderSheet();
@@ -3038,10 +3174,10 @@ function onField(e, isChange) {
       if (!p) c.budget = n; else if (n) p.budgets[c.id] = n; else delete p.budgets[c.id];
       el.value = n || '';
       saveSettings();
-      const t = $('#bgt-total'); if (t) t.textContent = money(cats().filter(x => x.type === 'exp').map(x => catIn(x, p)).reduce((s, x) => s + (x.budget > 0 ? x.budget : 0), 0), 0);
-      const g = $('#s-tgt-v'); if (g) g.textContent = targetText();
+      budgetTotals(p);
       return;
     }
+    if (el.dataset.set === 'allow') { saveAllow(); return; }
     if (el.dataset.set === 'spBudget') {
       // Empty means the same as the year before. A typed 0 means no budget that year.
       const v = parseAmt(el.value), all = Object.assign({}, st().spBudgets);
