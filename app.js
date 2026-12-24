@@ -1296,13 +1296,14 @@ const spSum = list => round2(list.reduce((n, t) => n + spendAmt(t), 0));
 const inMonth = (list, ym) => list.filter(t => ymOf(t.d) === ym);
 // The year against its budget, spread evenly over the days. Today counts in full, like the monthly plan.
 // "rate" is where the year ends if spending carries on as it has up to today. It waits for March, as one early
-// trip would throw it off, and stops in the last week, when it says nothing new.
+// trip would throw it off, stops in the last week, when it says nothing new, and is left out while
+// entries are dated ahead, since those aren't a rate.
 function spPace(y, total, later) {
   const budget = spBudget(y), today = todayISO(), nowY = today.slice(0, 4), first = y + '-01-01';
   const nth = d => Math.round(dayDiff(d, first)) + 1, days = nth(y + '-12-31'), day = y < nowY ? days : y > nowY ? 0 : nth(today);
   const plan = budget * day / days, isNow = y === nowY, over = total > budget + 0.004, ahead = isNow && total > plan + 0.5;
   return { budget, days, day, plan, isNow, past: y < nowY, over, ahead, left: round2(budget - total), daysLeft: isNow ? days - day + 1 : 0,
-    rate: isNow && day >= 60 && day <= days - 7 && total - later > 0 ? Math.max(total, (total - later) / day * days) : null,
+    rate: isNow && day >= 60 && day <= days - 7 && total > 0 && later < 0.005 ? total / day * days : null,
     k: over ? 'bad' : ahead ? 'warn' : 'good' };
 }
 // Stats: this month, the year so far, how the year stands against its budget, then each trip or category.
