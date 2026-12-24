@@ -118,8 +118,14 @@ Add a trip in the **Budget** tab under Special Spending and give it dates. Payme
 within them, from email, screenshots or added by hand, go under the trip, except monthly bills.
 Bookings made earlier, like flights, you put under the trip yourself. A trip drops out of the
 pickers a month after it ends, but stays in Stats. Each trip shows what you've spent on it,
-your share only if friends are paying you back. Tap **Plus … Special Spending** on the Ledger,
-or Special Spending under Savings, to see the year by category.
+your share only if friends are paying you back.
+
+Set a **yearly budget** for Special Spending in the Budget tab, for this year and next. Next
+year keeps this year's amount until you give it its own. Stats then has a Special Spending section with
+this month, the year so far, and each trip or category with both. It compares the year with an even
+pace through your budget, says how far ahead or under you are, and from March estimates where the year
+will end. Entries dated later in the year count toward it. Tap any figure to see the entries behind
+it. **Plus … Special Spending** on the Ledger opens the month's, and you can switch to the year.
 
 ## Payments from email
 

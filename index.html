@@ -284,6 +284,17 @@ button{cursor:pointer;background:none;border:0;padding:0}
 .sv-split .sv-sp{display:grid;grid-template-columns:1fr auto 16px;align-items:center;gap:6px;min-height:40px;padding-block:6px;font-size:14px;color:var(--ink-2);width:100%;text-align:left}
 .sv-split .sv-sp .chev{width:16px;height:16px;color:var(--muted)}
 .sp-day{background:var(--surface-2)} .sp-day .tx{border-top-color:var(--line)}
+summary.day-h{align-items:center;min-height:44px;padding-block:6px;color:var(--ink);cursor:pointer;list-style:none} summary.day-h::-webkit-details-marker{display:none}
+.sp-sum{display:flex;align-items:center;gap:6px} .sp-sum .chev{width:16px;height:16px;color:var(--muted)} details[open]>summary .chev{transform:rotate(90deg)}
+.spf-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.spf{text-align:left;min-height:44px} .spf .num{display:block;font-size:26px;font-weight:500;letter-spacing:-.03em;line-height:1.2}
+.spf-k{display:flex;align-items:center;gap:2px;font-size:13px;color:var(--muted)} .spf-k .chev{width:14px;height:14px}
+.spt-h,.spt{display:grid;grid-template-columns:minmax(0,1fr) 68px 72px 16px;gap:8px;align-items:center;width:100%;text-align:left}
+.spt-h{margin-top:16px;padding-bottom:4px;font-size:12px;color:var(--muted)} .spt-h span+span,.spt>.num{text-align:right}
+.spt{min-height:44px;padding-block:8px;border-top:1px solid var(--line)} .spt:hover{background:var(--surface-2)}
+.spt>.num{font-size:13px} .spt .nil{color:var(--muted)} .spt .chev{width:16px;height:16px;color:var(--muted)}
+.spt-n{display:flex;flex-direction:column;min-width:0} .spt-n small{font-size:12px;color:var(--muted)}
+.fill.sp-in{background:var(--chart);border-radius:6px 0 0 6px}
 .sp-sub{font-size:12px;color:var(--muted);margin:-4px 14px 6px}
 .sv-cap{display:flex;justify-content:flex-end;font-size:13px;margin-top:5px}
 
