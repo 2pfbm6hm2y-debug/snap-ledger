@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.27.0';
+const APP_VERSION = '1.28.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -275,11 +275,8 @@ function weekStreak() {
   }
   return last ? { streak, last } : null;
 }
-// Taxi and ride-hailing trips, told apart by name. Food delivery from the same apps isn't a ride, nor is
-// one that someone else pays for.
+// Taxi and ride-hailing trips, told apart by name. Food delivery from the same apps isn't one.
 const RIDE_RE = /\b(grab(?!\s*-?(food|mart|express|gift))|gojek|taxi|cab(charge)?\b|cdg|comfort|citycab|uber(?!\s*eats)|lyft|ryde|tada|zig)/i;
-const ridesIn = p => { const n = p ? p.rides : st().rides; return n > 0 ? n : 0; };
-const ridesTaken = ym => monthTx(ym).filter(t => t.type === 'exp' && !isOutside(t.cat) && t.d <= todayISO() && spendAmt(t) > 1 && RIDE_RE.test(t.m || '')).length;
 const allTx = () => Object.values(mo()).reduce((a, m) => a.concat((m && m.txns) || []), []);
 const isLiab = a => !!a && a.kind === 'credit';
 const fmtDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: iso.slice(0, 4) === todayISO().slice(0, 4) ? undefined : 'numeric' });
@@ -970,11 +967,7 @@ function gapText(P) {
 const endGap = (end, budget) => { const d = end - budget; return Math.abs(d) < 0.5 ? 'on budget' : `${money(Math.abs(d))} ${d > 0 ? 'over' : 'under'} budget`; };
 // The big figure for a month without a daily allowance: what's left, or how far over it is.
 const leftBig = P => { const d = P.spentB - P.totalB, over = d > 0.004; return `<div class="hero-big${over ? ' t-bad' : ''}"><span class="num">${money(Math.abs(d))}</span><small>${over ? 'over budget' : 'left'}</small></div>`; };
-function ridesRow(ym) {
-  const max = ridesIn(planOn(ym)), n = max ? ridesTaken(ym) : 0;
-  return max ? `<div class="rides"><span>Rides this month</span><span class="num${n > max ? ' t-bad' : ''}">${n > max ? `${n}, ${n - max} over your ${max}` : `${n} of ${max} used`}</span></div>` : '';
-}
-// Today and this week against the weekly allowance, then rides, and a cheer for finished weeks.
+// Today and this week against the weekly allowance, and a cheer for finished weeks.
 function weekHero(P) {
   const w = P.week, a = P.allow, today = todayISO(), name = esc(catName(a.cat)), end = addDays(today, (7 - weekday(today)) % 7);
   const bar = (sp, of) => `<div class="track lg" style="margin-top:12px"><div class="fill ${sp > of + 0.004 ? 'bad' : 'good'}" style="width:${(of > 0.004 ? Math.min(100, sp / of * 100) : sp > 0.004 ? 100 : 0).toFixed(1)}%"></div></div>`;
@@ -995,7 +988,7 @@ function weekHero(P) {
       <div class="hero-big wk${w.left < -0.004 ? ' t-bad' : ''}"><span class="num">${money(Math.abs(w.left))}</span><small>${w.left < -0.004 ? 'over this week' : 'left this week'}</small></div>
       ${bar(w.spent, w.total)}
       <div class="bar-sub"><span class="num">${money(w.spent)} of ${money(w.total)}</span></div></div>`;
-  return h + `${ridesRow(P.ym)}${cheerLine()}<div class="hero-month"><div class="hero-top"><span class="hero-k">This month</span>${pillOf(P.status)}</div>`;
+  return h + `${cheerLine()}<div class="hero-month"><div class="hero-top"><span class="hero-k">This month</span>${pillOf(P.status)}</div>`;
 }
 function heroSection(P) {
   const ym = P.ym, mName = monthName(ym), today = P.isNow && P.perDay !== null;
@@ -1019,7 +1012,7 @@ function heroSection(P) {
         const keep = !over && atLeast('plan') && savingsSince() ? ` Keep to it and projected savings go up <span class="num">${money(I.daily - lim)}</span> by tomorrow.` : '';
         return base + (lim < 0.5 ? ` There's no allowance left this month, after ${why}.` : I.floored ? ` Today's allowance is half that, the lowest it goes, to make up for ${why}.` : ` Today's allowance is lower to make up for ${why}.`) + keep;
       })()}</p>
-      ${ridesRow(P.ym)}${cheerLine()}
+      ${cheerLine()}
       <div class="hero-month"><div class="hero-top"><span class="hero-k">This month</span>${pillOf(P.status)}</div>`;
   } else {
     h += `<div class="hero-top"><span class="hero-k">${P.isNow ? `Day ${P.day} of ${P.days}` : esc(mName)}</span>${P.future && P.totalB ? '<span class="pill idle">Not started</span>' : pillOf(P.status)}</div>`;
@@ -1540,7 +1533,7 @@ function savePlan() {
   else {
     const src = planOn(from), c = cats().filter(x => x.type === 'exp').map(x => catRaw(x, src)), budgets = {}, a = allowRaw(src);
     c.forEach(x => { if (x.budget > 0) budgets[x.id] = x.budget; });
-    st().plans = plans().concat(Object.assign({ from, budgets, monthly: c.filter(isMonthly).map(x => x.id), income: incomeIn(src) || null }, a.cat ? { allow: clone(a) } : {}, ridesIn(src) ? { rides: ridesIn(src) } : {}));
+    st().plans = plans().concat(Object.assign({ from, budgets, monthly: c.filter(isMonthly).map(x => x.id), income: incomeIn(src) || null }, a.cat ? { allow: clone(a) } : {}));
   }
   st().plans.sort((a, b) => a.from.localeCompare(b.from));
   S.bgtFrom = from; saveSettings(); closeSheet(); render(); window.scrollTo(0, 0);
@@ -1566,7 +1559,6 @@ function allowSection(p) {
       <label for="al-from">Weekend starts on</label><select class="in" id="al-from" data-set="allow"><option value="5"${from === 5 ? ' selected' : ''}>Friday</option><option value="6"${from === 6 ? ' selected' : ''}>Saturday</option></select>
       <label for="al-wd">A day, <span id="al-wd-l">${days[0]}</span></label><input class="in num" id="al-wd" data-set="allow" inputmode="decimal" placeholder="Not set" value="${a.wd > 0 ? a.wd : ''}">
       <label for="al-we">A day, <span id="al-we-l">${days[1]}</span></label><input class="in num" id="al-we" data-set="allow" inputmode="decimal" placeholder="Not set" value="${a.we > 0 ? a.we : ''}">
-      <label for="al-rides">Taxi rides a month</label><input class="in num" id="al-rides" data-set="allow" inputmode="numeric" placeholder="No limit" value="${ridesIn(p) || ''}">
     </div>
     <p class="muted" id="al-hint" style="font-size:13px;margin:12px 0 0">${allowHint(p)}</p>
   </section>`;
@@ -1574,11 +1566,11 @@ function allowSection(p) {
 // Saves the section and updates the figures around it in place, so moving to the next box keeps its focus.
 function saveAllow() {
   const p = openPlan(), at = p || st(), num = id => { const v = parseAmt($(id).value); return v > 0 ? round2(v) : null; };
-  const a = { cat: $('#al-cat').value, wd: num('#al-wd'), we: num('#al-we'), from: +$('#al-from').value }, r = Math.round(num('#al-rides') || 0);
+  const a = { cat: $('#al-cat').value, wd: num('#al-wd'), we: num('#al-we'), from: +$('#al-from').value };
   if (a.wd || a.we) at.allow = a; else delete at.allow;
-  if (r > 0) at.rides = r; else delete at.rides;
+  delete at.rides;
   saveSettings();
-  $('#al-wd').value = a.wd || ''; $('#al-we').value = a.we || ''; $('#al-rides').value = r || '';
+  $('#al-wd').value = a.wd || ''; $('#al-we').value = a.we || '';
   const days = allowDays(a), on = allowIn(p);
   $('#al-wd-l').textContent = days[0]; $('#al-we-l').textContent = days[1]; $('#al-hint').innerHTML = allowHint(p);
   cats().filter(c => c.type === 'exp').forEach(c => {
@@ -1592,6 +1584,46 @@ function budgetTotals(p) {
   const t = $('#bgt-total'); if (t) t.textContent = money(cats().filter(x => x.type === 'exp').map(x => catIn(x, p)).reduce((s, x) => s + (x.budget > 0 ? x.budget : 0), 0), 0);
   const g = $('#s-tgt-v'); if (g) g.textContent = targetText();
 }
+/* Splitting taxis out of Transport: taxi and ride-hailing entries move to a Taxi category, in every
+   month, along with what's remembered about those merchants. Each budget is shared between the two the
+   way the last six months of spending were, so totals stay the same. */
+function taxiSplit() {
+  const list = cats().filter(c => c.type === 'exp'), src = list.find(c => /^(public )?transport(ation)?$/i.test(c.name.trim())) || list.find(c => c.id === 'transport');
+  if (!src || catById('taxi') || cats().some(c => /taxi|ride/i.test(c.name))) return null;
+  const mine = allTx().filter(t => t.type === 'exp' && t.cat === src.id), isRide = t => RIDE_RE.test(t.m || ''), rides = mine.filter(isRide);
+  if (!rides.length || rides.length === mine.length) return null;
+  const since = addDays(todayISO(), -183), recent = mine.filter(t => t.d > since && t.d <= todayISO()), sum = a => a.reduce((n, t) => n + spendAmt(t), 0);
+  const all = sum(recent), share = all > 0 ? Math.min(1, Math.max(0, sum(recent.filter(isRide)) / all)) : 0.5;
+  const parts = b => { const x = Math.round(b * share); return [round2(b - x), x]; };
+  return { src, rides, share, parts, name: /transport/i.test(src.name) ? 'Bus/MRT' : src.name };
+}
+function taxiCard() {
+  const x = taxiSplit();
+  return x ? `<p class="muted" style="font-size:13px;margin:10px 0 0">Taxis and ${esc(x.src.name)} share one budget. <button class="lnk" data-act="taxi-open">Split out taxis</button></p>` : '';
+}
+function taxiSheet(el) {
+  const x = taxiSplit(), b = x ? catRaw(x.src, openPlan()).budget : 0, n = x ? x.rides.length : 0, parts = b > 0 ? x.parts(b) : null;
+  el.innerHTML = !x ? '' : `<div class="grab"></div><h2>Split out taxis</h2>
+    <p class="muted" style="font-size:14px;margin:0 0 8px"><b>${n}</b> taxi and ride-hailing ${n === 1 ? 'entry moves' : 'entries move'} from ${esc(x.src.name)} to a new <b>Taxi</b> category, in every month.${x.name !== x.src.name ? ` What's left is renamed <b>${esc(x.name)}</b>.` : ''} New ones go to Taxi on their own.</p>
+    ${parts ? `<p class="muted" style="font-size:14px;margin:0 0 8px">Your <span class="num">${money(b, 0)}</span> budget becomes <span class="num">${money(parts[0], 0)}</span> for ${esc(x.name)} and <span class="num">${money(parts[1], 0)}</span> for Taxi, the way you've spent it lately. You can change both afterwards.</p>` : ''}
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="taxi-go">Split</button></div>`;
+}
+function splitTaxi() {
+  const x = taxiSplit(); if (!x) return closeSheet();
+  const s = st(), id = x.src.id, taxi = { id: 'taxi', name: 'Taxi', type: 'exp', budget: null };
+  if (x.src.freq) taxi.freq = x.src.freq;
+  if (x.src.budget > 0) { const [a, b] = x.parts(x.src.budget); x.src.budget = a || null; taxi.budget = b || null; }
+  plans().forEach(p => {
+    if (p.budgets[id] > 0) { const [a, b] = x.parts(p.budgets[id]); if (a) p.budgets[id] = a; else delete p.budgets[id]; if (b) p.budgets.taxi = b; }
+    if (p.monthly.includes(id)) p.monthly.push('taxi');
+  });
+  x.src.name = x.name;
+  s.categories.splice(s.categories.indexOf(x.src) + 1, 0, taxi);
+  const moved = new Set(x.rides);
+  Object.keys(mo()).forEach(ym => { let hit = false; monthTx(ym).forEach(t => { if (moved.has(t)) { t.cat = 'taxi'; hit = true; } }); if (hit) saveMonth(ym); });
+  Object.values(s.rules || {}).forEach(r => { if (r.c === id && RIDE_RE.test(r.m || '')) r.c = 'taxi'; });
+  saveSettings(); closeSheet(); render(); toast(`${x.rides.length} ${x.rides.length === 1 ? 'entry' : 'entries'} moved to Taxi.`);
+}
 function vBudget() {
   const p = openPlan(), al = allowIn(p), inB = cats().filter(c => c.type === 'exp').map(c => catIn(c, p));
   const total = inB.reduce((s, c) => s + (c.budget > 0 ? c.budget : 0), 0);
@@ -1603,6 +1635,7 @@ function vBudget() {
       <b class="bgt-total-l">Total per month</b><span class="num bgt-total" id="bgt-total">${money(total, 0)}</span>
     </div>
     <p class="muted" style="font-size:13px;margin:14px 0 0">Add, rename, reorder or remove categories in Settings.</p>
+    ${taxiCard()}
   </section>
   ${allowSection(p)}
   <section class="sec"><div class="sec-h"><h2>Paid once a month</h2></div>
@@ -2659,6 +2692,8 @@ function renderSheet() {
     renderWelcome(el, s);
   } else if (s.kind === 'special') {
     specialSheet(el, s);
+  } else if (s.kind === 'taxi') {
+    taxiSheet(el);
   } else if (s.kind === 'plan') {
     planSheet(el, s);
   } else if (s.kind === 'spcat') {
@@ -3042,6 +3077,8 @@ document.addEventListener('click', e => {
     case 'plan-new': openSheet({ kind: 'plan', from: null }); break;
     case 'plan-edit': openSheet({ kind: 'plan', from: b.dataset.from }); break;
     case 'plan-save': savePlan(); break;
+    case 'taxi-open': openSheet({ kind: 'taxi' }); break;
+    case 'taxi-go': splitTaxi(); break;
     case 'plan-del':
       if (b.dataset.armed) removePlan(); else { b.dataset.armed = '1'; b.textContent = 'Tap again to remove'; }
       break;

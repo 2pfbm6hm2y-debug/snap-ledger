@@ -105,9 +105,14 @@ worked out from the calendar. Stats opens with what you can spend today and what
 What you don't spend carries over until Sunday, going over comes out of the rest of the week, and
 Monday starts fresh. The cheer counts finished weeks instead of days. Days on a trip aren't counted,
 and refunds and cashback lower the month's spending but don't add to a week. Your other categories
-keep their own monthly budgets. You can also set how many **taxi rides** you want to take a month, and
-Stats counts them from names like Grab, Gojek and taxi. Each budget keeps its own allowance, so you
+keep their own monthly budgets. Each budget keeps its own allowance, so you
 can step it down from one month to the next.
+
+## Taxis apart from buses and trains
+
+If taxis and public transport share a category, the **Budget** tab offers **Split out taxis**. It moves
+taxi and ride-hailing entries to a **Taxi** category in every month and shares each budget between the
+two the way you've been spending, so your totals stay the same. New rides then go to Taxi.
 
 ## Stats
 

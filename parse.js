@@ -24,6 +24,10 @@
     [/grab\s*\*?\s*food|grabfood/i, 'GrabFood', 'food'],
     [/grab\s*\*?\s*mart|grabmart/i, 'GrabMart', 'groceries'],
     [/grab\s*\*?\s*(express|parcel)/i, 'GrabExpress', 'other'],
+    // Taxis go to a Taxi category if there is one, or else to Transport.
+    [/\bgrab\b|grab\s*\*|grabcar|grabpay/i, 'Grab ride', 'taxi'],
+    [/gojek/i, 'Gojek ride', 'taxi'],
+    [/\b(tada|ryde|zig|comfort\s*del\s*gro|comfortdelgro|cdg\s+taxi|citycab|strides|trans-?cab)\b/i, 'Taxi', 'taxi'],
     [/\bgrab\b|grab\s*\*|grabcar|grabpay/i, 'Grab ride', 'transport'],
     [/gojek/i, 'Gojek ride', 'transport'],
     [/\b(tada|ryde|zig|comfort\s*del\s*gro|comfortdelgro|cdg\s+taxi|citycab|strides|trans-?cab)\b/i, 'Taxi', 'transport'],
