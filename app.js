@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.29.1';
+const APP_VERSION = '1.29.2';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -241,6 +241,9 @@ const allowAmt = (a, iso) => { const d = weekday(iso); return d === 0 || d === 6
 const allowMonth = (a, ym) => { let n = 0; for (let d = 1; d <= daysIn(ym); d++) n += allowAmt(a, ym + '-' + pad(d)); return round2(n); };
 const allowWeek = a => round2(a.from === 6 ? a.wd * 5 + a.we * 2 : a.wd * 4 + a.we * 3);
 const allowDays = a => a.from === 6 ? ['Monday to Friday', 'Saturday and Sunday'] : ['Monday to Thursday', 'Friday to Sunday'];
+// During a trip, spending goes under the trip by default. Monthly bills and whatever the weekly allowance
+// covers stay in their own category.
+const staysOffTrip = (id, iso) => { const a = allowOn(iso); return billOn(id, iso) || (!!a && a.cat === id); };
 // A category's budget for one day: its allowance, or an even share of the month.
 const dayShare = (c, iso) => { const a = allowOn(iso); return a && a.cat === c.id ? allowAmt(a, iso) : c.budget / daysIn(ymOf(iso)); };
 // A category's budget from one day of a month to another, both included.
@@ -664,8 +667,10 @@ function applySugg(x) {
   $('#f-m').value = x.name;
   const kind = $('#f-kind'), xc = catById(x.cat), d = $('#f-date').value, trip = tripOn(d);
   let k = x.type === 'inc' ? 'inc' : kind.value === 'ref' ? 'ref' : isSpCat(xc) ? 'sp' : 'exp', cat = x.cat;
-  // During a trip, the merchant's usual category gives way to the trip, except for monthly bills.
-  if (k === 'exp' && trip && !isMonthly(xc)) { k = 'sp'; cat = trip.id; S.sheet.tripAuto = true; }
+  // During a trip, the merchant's usual category gives way to the trip, except for monthly bills
+  // and what the weekly allowance covers.
+  if (k === 'exp' && trip && !staysOffTrip(x.cat, d)) { k = 'sp'; cat = trip.id; S.sheet.tripAuto = true; }
+  S.sheet.suggCat = x.cat;
   kind.value = k; syncKind(k);
   $('#f-cat').innerHTML = catOptionsFor(k, cat, d);
   $('#f-acc').value = x.acc;
@@ -2225,12 +2230,13 @@ async function readStatements() {
   I.phase = '';
   render();
 }
-// A spending line dated during a trip goes under the trip, except monthly bills. Its own category is
-// kept, so moving the date out of the trip puts it back.
+// A spending line dated during a trip goes under the trip, except monthly bills and what the weekly
+// allowance covers. A guess at an unknown
+// merchant doesn't count as either. Its own category is kept, so moving the date out of the trip puts it back.
 function tripDefault(r) {
   if (r.picked) return r;
   const trip = tripOn(r.d);
-  if (r.kind === 'exp' && trip && !billOn(r.cat, r.d)) Object.assign(r, { kind: 'sp', home: r.cat, cat: trip.id, trip: trip.id, conf: 'high' });
+  if (r.kind === 'exp' && trip && !(r.conf === 'low' ? billOn(r.cat, r.d) : staysOffTrip(r.cat, r.d))) Object.assign(r, { kind: 'sp', home: r.cat, cat: trip.id, trip: trip.id, conf: 'high' });
   else if (r.trip && r.kind === 'sp' && r.cat === r.trip && trip && trip.id !== r.trip) Object.assign(r, { cat: trip.id, trip: trip.id });
   else if (r.trip && r.kind === 'sp' && r.cat === r.trip && !trip) { Object.assign(r, { kind: 'exp', cat: catFits('exp', r.home) ? r.home : fallbackCat('exp') }); delete r.trip; }
   return r;
@@ -3202,7 +3208,7 @@ function onField(e, isChange) {
     if (!isChange) return;
     const kind = $('#f-kind'), cs = $('#f-cat'), trip = tripOn(el.value), sh = S.sheet;
     // A new entry follows the trip its date falls in, until you pick the type or category yourself.
-    if (!sh.id && !sh.kindTouched && kind.value === 'exp' && trip && !billOn(cs.value, el.value)) { kind.value = 'sp'; sh.tripAuto = true; syncKind('sp'); cs.innerHTML = catOptionsFor('sp', trip.id, el.value); }
+    if (!sh.id && !sh.kindTouched && kind.value === 'exp' && trip && !(sh.suggCat === cs.value ? staysOffTrip(cs.value, el.value) : billOn(cs.value, el.value))) { kind.value = 'sp'; sh.tripAuto = true; syncKind('sp'); cs.innerHTML = catOptionsFor('sp', trip.id, el.value); }
     else if (!sh.id && !sh.kindTouched && kind.value === 'sp' && sh.tripAuto && !trip) { kind.value = 'exp'; sh.tripAuto = false; cs.innerHTML = catOptionsFor('exp', firstCat('exp'), el.value); syncKind('exp'); }
     else if (kind.value === 'sp' || kind.value === 'ref') cs.innerHTML = catOptionsFor(kind.value, !sh.id && !sh.kindTouched && sh.tripAuto && trip ? trip.id : cs.value, el.value);
     return;

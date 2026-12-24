@@ -143,7 +143,8 @@ furniture. It has its own categories, such as a trip or Others. It counts toward
 net savings, but not your budgets, daily allowance, gross savings or target.
 
 Add a trip in the **Budget** tab under Special Spending and give it dates. Payments dated
-within them, from email, screenshots or added by hand, go under the trip, except monthly bills.
+within them, from email, screenshots or added by hand, go under the trip, except monthly bills
+and the category with a weekly allowance, so meals on a trip still use your allowance.
 Bookings made earlier, like flights, you put under the trip yourself. A trip drops out of the
 pickers a month after it ends, but stays in Stats. Each trip shows what you've spent on it,
 your share only if friends are paying you back.
