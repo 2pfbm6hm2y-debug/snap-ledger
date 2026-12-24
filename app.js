@@ -146,6 +146,7 @@ function makeDemo() {
   }
   s.payFrom = { 'demo-a': 'demo-c', 'demo-b': 'demo-c' };
   s.expIncome = 5200;
+  s.spBudgets = { [first.slice(0, 4)]: 2400 };
   return { settings: s, months };
 }
 
@@ -733,7 +734,7 @@ function vLedger() {
     <div class="fig"><div class="k">Income</div><div class="v good">${money(tt.income)}</div></div>
     ${budgetTotal || atLeast('budget') ? `<div class="fig"><div class="k">Budget left</div><div class="v ${budgetTotal ? (left < 0 ? 'bad' : '') : ''}">${budgetTotal ? money(left) : '—'}</div></div>`
       : (() => { const nowYm = ymOf(todayISO()), d = S.month === nowYm ? +todayISO().slice(8, 10) : S.month < nowYm ? daysIn(S.month) : 0; return `<div class="fig"><div class="k">Per day</div><div class="v">${d ? money(tt.spent / d) : '—'}</div></div>`; })()}
-  </div>${spec > 0.004 ? `<button class="sum-note sum-sp" data-act="sp-sheet" data-y="${esc(S.month.slice(0, 4))}">Plus <span class="num">${money(spec)}</span> ${SP_NAME}${CHEV}</button>` : ''}`;
+  </div>${spec > 0.004 ? `<button class="sum-note sum-sp" data-act="sp-sheet" data-y="${esc(S.month.slice(0, 4))}" data-ym="${esc(S.month)}" data-scope="month">Plus <span class="num">${money(spec)}</span> ${SP_NAME}${CHEV}</button>` : ''}`;
   // Two filter rows: cards, then categories. The chosen chip moves next to "All" so it's always in view.
   const selFirst = (items, sel) => sel ? items.filter(x => x.id === sel).concat(items.filter(x => x.id !== sel)) : items;
   const accChips = selFirst(accts().map(a => ({ id: a.id, label: a.name })), S.filterAcc);
@@ -789,7 +790,7 @@ const CHEV = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentC
 const monthName = ym => new Date(ym + '-01T00:00:00').toLocaleDateString('en-SG', { month: 'long' });
 function vStats() {
   moneyDp = 0;
-  try { const P = monthPlan(S.month); return heroSection(P) + spendingSection(P) + (atLeast('plan') ? savingsSection(S.month) : ''); }
+  try { const P = monthPlan(S.month); return heroSection(P) + spendingSection(P) + spStats(S.month) + (atLeast('plan') ? savingsSection(S.month) : ''); }
   finally { moneyDp = null; }
 }
 // Where a month stands against its budget. Daily categories are paced evenly through the month.
@@ -1262,7 +1263,7 @@ function savingsSection(ym) {
   }
   // Net: what's left after special spending, the figure that matches your balances.
   h += `<div class="sv-split">${cur.special > 0.004
-      ? `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(ym.slice(0, 4))}" aria-label="See all ${esc(spName)} in ${esc(ym.slice(0, 4))}"><span>${esc(spName)}${ym === nowYm ? ' this month' : ''}</span><span class="num">−${money(cur.special)}</span>${CHEV}</button>`
+      ? `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(ym.slice(0, 4))}" data-ym="${esc(ym)}" data-scope="month" aria-label="See ${esc(spName)} in ${esc(monthLabel(ym))}"><span>${esc(spName)}${ym === nowYm ? ' this month' : ''}</span><span class="num">−${money(cur.special)}</span>${CHEV}</button>`
       : `<div><span>${esc(spName)}${ym === nowYm ? ' this month' : ''}</span><span class="num">${money(0)}</span></div>`}
     <div class="net"><span>Net savings${ahead ? ', projected' : ''}</span><span class="num">${money(cur.saved)}</span></div></div>`;
   // Last six months, this one projected.
@@ -1320,31 +1321,88 @@ function yearRecap(ym, since, nowYm, spName) {
     <div class="net"><span>Net savings</span><span class="num">${money(n)}</span></div></div>
     ${thisYear ? `<p class="sv-note" style="margin-top:2px">${esc(monthName(nowYm))} counted as projected.</p>` : ''}</div>`;
 }
-// Pop-up: the year's Special Spending by category (each trip, then the rest), latest first. A trip
-// that also has spending in another year shows its whole total too. Each entry opens to edit.
+/* ---------- special spending ----------
+   Every figure below comes from spYear: a year's Special Spending by trip or category, biggest first,
+   your share only. Entries dated later in the year count too, since that money is already committed. */
+function spYear(y) {
+  const by = {}, today = todayISO();
+  Object.keys(mo()).filter(m => m.slice(0, 4) === y).forEach(m => monthTx(m).forEach(t => { if (t.type === 'exp' && isOutside(t.cat)) (by[t.cat] = by[t.cat] || []).push(t); }));
+  const groups = Object.keys(by).map(id => ({ id, c: catById(id), list: by[id].sort((a, b) => b.d.localeCompare(a.d) || (b.t || 0) - (a.t || 0)), sum: spSum(by[id]) })).sort((a, b) => b.sum - a.sum);
+  const all = [].concat(...groups.map(g => g.list));
+  return { y, groups, total: spSum(all), later: spSum(all.filter(t => t.d > today)) };
+}
+const spSum = list => round2(list.reduce((n, t) => n + spendAmt(t), 0));
+const inMonth = (list, ym) => list.filter(t => ymOf(t.d) === ym);
+// The yearly Special Spending budget, kept by year: settings.spBudgets = { '2026': 6000 }. A year without
+// its own figure keeps the latest earlier one. 0 means that year has none.
+const spBudgetOwn = y => { const v = (st().spBudgets || {})[y]; return typeof v === 'number' && v >= 0 ? v : null; };
+const spBudget = y => { const k = Object.keys(st().spBudgets || {}).filter(x => x <= y && spBudgetOwn(x) !== null).sort().pop(); return k ? spBudgetOwn(k) : 0; };
+// The year against its budget, spread evenly over the days. Today counts in full, like the monthly plan.
+// "rate" is where the year ends if spending carries on as it has up to today. It waits for March, as one early
+// trip would throw it off, stops in the last week, when it says nothing new, and is left out while
+// entries are dated ahead, since those aren't a rate.
+function spPace(y, total, later) {
+  const budget = spBudget(y), today = todayISO(), nowY = today.slice(0, 4), first = y + '-01-01';
+  const nth = d => Math.round(dayDiff(d, first)) + 1, days = nth(y + '-12-31'), day = y < nowY ? days : y > nowY ? 0 : nth(today);
+  const plan = budget * day / days, isNow = y === nowY, over = total > budget + 0.004, ahead = isNow && total > plan + 0.5;
+  return { budget, days, day, plan, isNow, past: y < nowY, over, ahead, left: round2(budget - total), daysLeft: isNow ? days - day + 1 : 0,
+    rate: isNow && day >= 60 && day <= days - 7 && total > 0 && later < 0.005 ? total / day * days : null,
+    k: over ? 'bad' : ahead ? 'warn' : 'good' };
+}
+// Stats: this month, the year so far, how the year stands against its budget, then each trip or category.
+function spStats(ym) {
+  const y = ym.slice(0, 4), Y = spYear(y), X = spPace(y, Y.total, Y.later), nowYm = ymOf(todayISO());
+  if (!Y.groups.length && !X.budget) return '';
+  const month = round2(Y.groups.reduce((n, g) => n + spSum(inMonth(g.list, ym)), 0)), tone = 't-' + X.k;
+  const pill = !X.budget ? '' : !X.isNow && !X.past ? '<span class="pill idle">Not started</span>'
+    : pillOf({ k: X.k, icon: X.over ? ICON.over : X.ahead ? ICON.warn : ICON.ok, label: X.over ? 'Over budget' : X.past ? 'Within budget' : X.ahead ? 'Ahead of pace' : 'Within pace' });
+  const fig = (scope, label, v) => `<button class="spf" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="${scope}" aria-label="${esc(label)}: ${money(v)}. See entries"><span class="spf-k">${esc(label)}${CHEV}</span><span class="num">${money(v)}</span></button>`;
+  let h = `<section class="sec" id="special"><div class="sec-h"><h2>${SP_NAME}</h2>${pill}</div>
+    <div class="spf-row">${fig('month', ym === nowYm ? 'This month' : monthName(ym), month)}${fig('year', X.isNow ? `${y} so far` : y, Y.total)}</div>`;
+  if (X.budget) {
+    // The bar is the year's budget. Once over, it's everything spent, with the budget marked and the part past it in red.
+    const top = Math.max(X.budget, Y.total), at = v => (Math.max(0, v) / top * 100).toFixed(1);
+    const mk = X.over ? +at(X.budget) : X.isNow && X.day < X.days ? +at(X.plan) : null;
+    h += `<div class="hbar${mk !== null ? ' marked' : ''}">${mk !== null ? `<span class="hbar-lab" style="left:${Math.min(90, Math.max(8, mk))}%">${X.over ? 'Budget' : 'Today'}</span>` : ''}
+      <div class="track lg">${X.over ? `<div class="fill bad" style="width:100%"></div><div class="fill sp-in" style="width:${at(X.budget)}%"></div>` : `<div class="fill ${X.k}" style="width:${at(Y.total)}%"></div>`}${mk !== null ? `<div class="tick" style="left:${mk}%"></div>` : ''}</div></div>
+      <div class="bar-sub"><span class="num">${money(Y.total)} of ${money(X.budget)}</span><span class="${tone}">${X.over ? `${money(-X.left)} over budget` : X.isNow ? (Math.abs(X.plan - Y.total) < 0.5 ? 'Right on pace' : `${money(Math.abs(X.plan - Y.total))} ${X.ahead ? 'ahead of' : 'under'} pace`) : `${money(X.left)} ${X.past ? 'under budget' : 'left'}`}</span></div>`;
+    if (X.isNow) {
+      const parts = [];
+      if (!X.over) parts.push(`An even pace would be <span class="num">${money(X.plan)}</span> by today.`);
+      if (!X.over) parts.push(X.daysLeft > 45 ? `You have <span class="num">${money(X.left)}</span> left, about <span class="num">${money(X.left / (X.daysLeft / (X.days / 12)))}</span> a month.` : `You have <span class="num">${money(X.left)}</span> left for the rest of ${y}.`);
+      if (X.rate !== null) { const d = X.rate - X.budget; parts.push(`At this rate ${y} ends around <span class="num">${money(X.rate)}</span>${Math.abs(d) < 0.5 ? ', right on budget' : `, <span class="num">${money(Math.abs(d))}</span> ${d > 0 ? 'over' : 'under'} budget`}.`); }
+      if (parts.length) h += `<p class="hero-note">${parts.join(' ')}</p>`;
+    }
+  } else if (atLeast('budget') && spBudgetYears().includes(y)) h += `<button class="btn small" data-act="sp-budget" data-y="${y}" style="margin-top:12px">Set a yearly budget</button>`;
+  if (X.isNow && Y.later > 0.004) h += `<p class="hero-note">Includes <span class="num">${money(Y.later)}</span> dated later this year.</p>`;
+  if (Y.groups.length) h += `<div class="spt-h" aria-hidden="true"><span>Trip or category</span><span>${esc(monthShort(ym))}</span><span>${y}</span></div>` + Y.groups.map(g => {
+    const m = spSum(inMonth(g.list, ym));
+    return `<button class="spt" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="year" data-id="${esc(g.id)}" aria-label="${esc(catName(g.id))}: ${money(m)} in ${esc(monthName(ym))}, ${money(g.sum)} in ${y}">
+      <span class="spt-n"><span class="crow-name">${esc(catName(g.id))}</span>${hasDates(g.c) ? `<small>${esc(tripRange(g.c))}</small>` : ''}</span><span class="num${Math.abs(m) < 0.005 ? ' nil' : ''}">${Math.abs(m) < 0.005 ? '–' : money(m)}</span><span class="num">${money(g.sum)}</span>${CHEV}</button>`;
+  }).join('');
+  return h + `</section>`;
+}
+// Pop-up: Special Spending for a month or its whole year, by trip or category, or just one of them (s.id).
+// A trip that also has spending in another year shows its whole total too. Each entry opens to edit.
 function specialSheet(el, s) {
-  const y = s.y, nowYm = ymOf(todayISO()), by = {};
-  for (let m = 1; m <= 12; m++) {
-    const mym = y + '-' + pad(m);
-    if (mym > nowYm) continue;
-    monthTx(mym).forEach(t => { if (t.type === 'exp' && isOutside(t.cat)) (by[t.cat] = by[t.cat] || []).push(t); });
-  }
-  const sum = list => round2(list.reduce((n, t) => n + spendAmt(t), 0));
-  const groups = Object.keys(by).map(id => {
-    const list = by[id].sort((a, b) => b.d.localeCompare(a.d) || (b.t || 0) - (a.t || 0)), c = catById(id);
-    const all = hasDates(c) ? allTx().filter(t => t.type === 'exp' && t.cat === id) : list;
-    return { id, c, list, sum: sum(list), whole: all.length > list.length ? sum(all) : null, latest: list[0].d };
-  }).sort((a, b) => b.latest.localeCompare(a.latest));
+  const y = s.y, month = s.scope === 'month' && s.ym, name = month ? monthLabel(s.ym) : y;
+  const groups = spYear(y).groups.filter(g => !s.id || g.id === s.id).map(g => {
+    const list = month ? inMonth(g.list, s.ym) : g.list, all = hasDates(g.c) ? allTx().filter(t => t.type === 'exp' && t.cat === g.id) : list;
+    return { id: g.id, c: g.c, list, sum: spSum(list), whole: all.length > list.length ? spSum(all) : null };
+  }).filter(g => g.list.length).sort((a, b) => b.sum - a.sum);
   const total = groups.reduce((n, g) => n + g.sum, 0);
   const row = t => `<button class="tx" data-act="edit-tx" data-id="${esc(t.id)}" data-ym="${esc(ymOf(t.d))}"><span class="tx-cat">${esc(fmtDate(t.d))}</span>
     <span class="tx-main"><span class="tx-m">${esc(t.m || catName(t.cat))}</span><span class="tx-acc">${owedOf(t) ? `<span class="tx-ow">${esc(owerName(t.owed.by))} owe${t.owed.by === 'work' ? 's' : ''} ${money(owedOf(t))}</span> · ` : ''}${esc(accShort(t.acc))}</span></span>
     ${owedOf(t) ? owedAmt(t) : `<span class="tx-amt">${money(spendAmt(t))}</span>`}</button>`;
-  const why = atLeast('plan') ? ' It comes out of net savings, not gross savings or your target.' : atLeast('budget') ? " It isn't part of your budgets." : '';
-  el.innerHTML = `<div class="grab"></div><h2>${SP_NAME} · ${esc(y)}</h2>
-    <p class="muted" style="margin-top:-8px">${groups.length ? `<span class="num">${money(total, 0)}</span> in ${esc(y)}.${why}` : `Nothing in ${esc(y)} yet.`}</p>
+  const why = s.id ? '' : atLeast('plan') ? ' It comes out of net savings, not gross savings or your target.' : atLeast('budget') ? " It isn't part of your monthly budgets." : '';
+  const seg = s.ym ? `<div class="seg" role="group" aria-label="Show a month or the year" style="margin-bottom:12px">${[['month', monthName(s.ym)], ['year', y]].map(([v, l]) => `<button class="${(month ? 'month' : 'year') === v ? 'on' : ''}" data-act="sp-scope" data-scope="${v}" aria-pressed="${(month ? 'month' : 'year') === v}">${esc(l)}</button>`).join('')}</div>` : '';
+  // A year with several trips or categories opens as a list of totals. Tap one for its entries.
+  const open = month || groups.length < 2;
+  el.innerHTML = `<div class="grab"></div><h2>${s.id ? esc(catName(s.id)) : SP_NAME}</h2>${seg}
+    <p class="muted" style="margin-top:0">${groups.length ? `<span class="num">${money(total, 0)}</span> in ${esc(name)}.${why}` : `Nothing in ${esc(name)}.`}</p>
     ${groups.map(g => {
       const sub = [tripRange(g.c), g.whole !== null ? `${money(g.whole, 0)} for the whole trip` : ''].filter(Boolean).join(' · ');
-      return `<div class="day sp-day"><div class="day-h"><span>${esc(catName(g.id))}</span><span class="num">${money(g.sum, 0)}</span></div>${sub ? `<p class="sp-sub">${esc(sub)}</p>` : ''}${g.list.map(row).join('')}</div>`;
+      return `<details class="day sp-day"${open ? ' open' : ''}><summary class="day-h"><span>${esc(catName(g.id))}</span><span class="sp-sum"><span class="num">${money(g.sum, 0)}</span>${CHEV}</span></summary>${sub ? `<p class="sp-sub">${esc(sub)}</p>` : ''}${g.list.map(row).join('')}</details>`;
     }).join('')}
     <div class="sheet-actions" style="margin-top:12px"><button class="btn wide" data-act="close-sheet">Close</button></div>`;
 }
@@ -1426,15 +1484,21 @@ function vBudget() {
   ${spSection()}`;
 }
 // Special Spending in the Budget tab: categories without dates first, then trips, newest first. Trips
-// that ended over a month ago sit under Past trips. Each shows what's been spent in it.
+// that ended over a month ago sit under Past trips. A trip shows everything spent on it,
+// and a category without dates what's been spent in it this year.
+const spBudgetYears = () => { const y = +todayISO().slice(0, 4); return [String(y), String(y + 1)]; };
+const spBudgetHint = y => spBudget(y) > 0 ? money(spBudget(y), 0) : 'No budget';
 function spSection() {
-  const spent = {}, cut = addDays(todayISO(), -30);
-  allTx().forEach(t => { if (t.type === 'exp' && isOutside(t.cat)) spent[t.cat] = (spent[t.cat] || 0) + spendAmt(t); });
+  const spent = {}, thisY = todayISO().slice(0, 4), cut = addDays(todayISO(), -30);
+  allTx().forEach(t => { if (t.type === 'exp' && isOutside(t.cat) && (hasDates(catById(t.cat)) || t.d.slice(0, 4) === thisY)) spent[t.cat] = (spent[t.cat] || 0) + spendAmt(t); });
   const list = spCats(), trips = list.filter(hasDates).sort((a, b) => b.from.localeCompare(a.from));
   const now = list.filter(c => !hasDates(c)).concat(trips.filter(c => c.to >= cut)), past = trips.filter(c => c.to < cut);
-  const row = c => `<button class="crow plain" data-act="sp-edit" data-id="${esc(c.id)}"><span class="crow-top"><span class="crow-name">${esc(c.name)}</span><span class="crow-st num">${money(spent[c.id] || 0, 0)}</span></span>${hasDates(c) ? `<span class="crow-amt">${esc(tripRange(c))}</span>` : ''}${CHEV}</button>`;
+  const row = c => `<button class="crow plain" data-act="sp-edit" data-id="${esc(c.id)}"><span class="crow-top"><span class="crow-name">${esc(c.name)}</span><span class="crow-st num">${money(spent[c.id] || 0, 0)}</span></span><span class="crow-amt">${hasDates(c) ? esc(tripRange(c)) : `Spent in ${thisY}`}</span>${CHEV}</button>`;
   return `<section class="sec"><div class="sec-h"><h2>${SP_NAME}</h2></div>
-    <p class="muted" style="font-size:13px;margin:0 0 4px">Trips and one-offs like furniture. ${atLeast('plan') ? 'They count toward your balances and net savings, not your budgets or savings target.' : "They don't count toward your budgets."} Give a trip its dates and what you spend during them goes under it.</p>
+    <p class="muted" style="font-size:13px;margin:0 0 4px">Trips and one-offs like furniture. ${atLeast('plan') ? 'They count toward your balances and net savings, not your monthly budgets or savings target.' : "They don't count toward your monthly budgets."} Give a trip its dates and what you spend during them goes under it.</p>
+    <div class="bgt-edit" style="margin:12px 0 6px">${spBudgetYears().map(y => `<label for="spb-${y}">Budget for ${y}</label>
+      <input class="in num" id="spb-${y}" data-set="spBudget" data-y="${y}" inputmode="decimal" placeholder="${esc(spBudgetHint(y))}" value="${spBudgetOwn(y) === null ? '' : spBudgetOwn(y)}">`).join('')}</div>
+    <p class="muted" style="font-size:13px;margin:0 0 12px">For the whole year. Leave next year empty to keep the same amount. Stats shows whether you're ahead of pace.</p>
     ${now.map(row).join('')}${past.length ? `<div class="crow-h">Past trips</div>${past.map(row).join('')}` : ''}
     <button class="btn small" data-act="sp-new" style="margin-top:10px">Add a trip or category</button>
   </section>`;
@@ -2850,7 +2914,9 @@ document.addEventListener('click', e => {
     case 'sp-edit': openSheet({ kind: 'spcat', id }); break;
     case 'sc-save': saveSpCat(); break;
     case 'goto-savings': { const el = document.getElementById('savings'); if (el) { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); } break; }
-    case 'sp-sheet': openSheet({ kind: 'special', y: b.dataset.y }); break;
+    case 'sp-sheet': openSheet({ kind: 'special', y: b.dataset.y, ym: b.dataset.ym, scope: b.dataset.scope, id: b.dataset.id }); break;
+    case 'sp-scope': S.sheet.scope = b.dataset.scope; renderSheet(); break;
+    case 'sp-budget': { S.tab = 'budget'; render(); const f = document.getElementById('spb-' + b.dataset.y); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); } break; }
     case 'budget-edit': S.budgetEdit = true; render(); break;
     case 'budget-cancel': S.budgetEdit = false; render(); break;
     case 'budget-save':
@@ -2974,6 +3040,14 @@ function onField(e, isChange) {
       saveSettings();
       const t = $('#bgt-total'); if (t) t.textContent = money(cats().filter(x => x.type === 'exp').map(x => catIn(x, p)).reduce((s, x) => s + (x.budget > 0 ? x.budget : 0), 0), 0);
       const g = $('#s-tgt-v'); if (g) g.textContent = targetText();
+      return;
+    }
+    if (el.dataset.set === 'spBudget') {
+      // Empty means the same as the year before. A typed 0 means no budget that year.
+      const v = parseAmt(el.value), all = Object.assign({}, st().spBudgets);
+      if (v >= 0) all[el.dataset.y] = round2(v); else delete all[el.dataset.y];
+      st().spBudgets = all; saveSettings();
+      spBudgetYears().forEach(y => { const f = document.getElementById('spb-' + y); if (f) { f.value = spBudgetOwn(y) === null ? '' : spBudgetOwn(y); f.placeholder = spBudgetHint(y); } });
       return;
     }
     if (el.dataset.set === 'expIncome') {
