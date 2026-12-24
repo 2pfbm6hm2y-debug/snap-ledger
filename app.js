@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.29.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -258,7 +258,8 @@ function weekInfo(iso) {
   if (!days.length) return null;
   const sum = (f, v) => days.reduce((n, x) => n + (f(x.d) ? x[v] : 0), 0), day = days.find(x => x.d === iso);
   const total = sum(() => true, 'amt'), spent = sum(() => true, 'sp'), rest = sum(d => d >= iso, 'amt');
-  const open = total - spent + (day ? day.sp : 0);
+  // What was left that morning. Entries already dated for later days count only from today on.
+  const open = total - sum(d => d < iso || (d > iso && iso >= todayISO()), 'sp');
   return { total: round2(total), spent: round2(spent), left: round2(total - spent), base: day ? day.amt : 0, on: day ? round2(day.sp) : 0,
     limit: day ? round2(Math.max(0, open * day.amt / rest)) : null, rest, ratio: rest > 0 ? Math.max(0, open / rest) : 0, days };
 }
@@ -274,6 +275,20 @@ function weekStreak() {
     streak++;
   }
   return last ? { streak, last } : null;
+}
+// Days in a row, back from yesterday, within that day's allowance as it stood that morning, and what
+// yesterday came to. Days on a trip are skipped.
+function allowStreak() {
+  const first = allTx().reduce((m, t) => t.type === 'exp' && (!m || t.d < m) ? t.d : m, ''), y = addDays(todayISO(), -1);
+  let streak = 0, yesterday = null;
+  for (let i = 0, d = y; i < 366 && first && d >= first && allowOn(d); i++, d = addDays(d, -1)) {
+    if (tripOn(d)) continue;
+    const w = weekInfo(d);
+    if (d === y) yesterday = w;
+    if (w.on > w.limit + 0.5) break;
+    streak++;
+  }
+  return { streak, yesterday };
 }
 // Taxi and ride-hailing trips, told apart by name. Food delivery from the same apps isn't one.
 const RIDE_RE = /\b(grab(?!\s*-?(food|mart|express|gift))|gojek|taxi|cab(charge)?\b|cdg|comfort|citycab|uber(?!\s*eats)|lyft|ryde|tada|zig)/i;
@@ -921,11 +936,15 @@ function dailyStreak() {
 }
 function cheerLine() {
   const weekly = !!allowOn(todayISO()), k = weekly ? weekStreak() : dailyStreak();
-  if (!k) return '';
+  if (!k && !weekly) return '';
   let head = '', sub = '';
   if (weekly) {
-    if (k.streak >= 2) { head = `${k.streak} weeks in a row`; sub = `Within your weekly allowance. ${k.streak >= 4 ? "That's a great run!" : 'Keep it going!'}`; }
-    else if (k.streak === 1) { head = 'Good week last week'; sub = `You spent ${money(k.last.spent)} of your ${money(k.last.total)} allowance.`; }
+    // Days lead. Weeks go under them, so a treat or a big shop that ends the days still leaves the weeks.
+    const D = allowStreak(), n = D.streak, w = k ? k.streak : 0;
+    if (n >= 2) { head = `${n} days in a row`; sub = w >= 2 ? `Within your allowance, and ${w} weeks in a row too.` : w === 1 ? 'Within your allowance, and so was last week.' : `Within your allowance each day. ${n >= 7 ? "That's a great run!" : 'Keep it going!'}`; }
+    else if (w >= 2) { head = `${w} weeks in a row`; sub = `Within your weekly allowance.${n === 1 && D.yesterday ? ' Yesterday was good too.' : ' Keep it going!'}`; }
+    else if (n === 1 && D.yesterday) { head = 'Good day yesterday'; sub = `You spent ${money(D.yesterday.on)} of your ${money(D.yesterday.limit)} allowance.`; }
+    else if (w === 1) { head = 'Good week last week'; sub = `You spent ${money(k.last.spent)} of your ${money(k.last.total)} allowance.`; }
   } else
   if (k.streak >= 2) { head = `${k.streak} days in a row`; sub = `Within your allowance each day. ${k.streak >= 7 ? "That's a great run!" : 'Keep it going!'}`; }
   else if (k.streak === 1) { head = 'Good day yesterday'; sub = `You spent ${money(k.yesterday.spent)} of your ${money(k.yesterday.limit)} allowance.`; }
