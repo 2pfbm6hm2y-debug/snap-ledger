@@ -104,8 +104,7 @@ weekdays and another for weekends, which can start on Friday or Saturday. Its mo
 worked out from the calendar. Stats opens with what you can spend today and what's left this week.
 What you don't spend carries over until Sunday, going over comes out of the rest of the week, and
 Monday starts fresh. The cheer counts days in a row within that
-day's allowance, and finished weeks in a row within the week's. Days on a trip aren't counted,
-and refunds and cashback lower the month's spending but don't add to a week. Your other categories
+day's allowance, and finished weeks in a row within the week's. Refunds and cashback lower the month's spending but don't add to a week. Your other categories
 keep their own monthly budgets. Each budget keeps its own allowance, so you
 can step it down from one month to the next.
 

@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.29.1';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -245,7 +245,7 @@ const allowDays = a => a.from === 6 ? ['Monday to Friday', 'Saturday and Sunday'
 const dayShare = (c, iso) => { const a = allowOn(iso); return a && a.cat === c.id ? allowAmt(a, iso) : c.budget / daysIn(ymOf(iso)); };
 // A category's budget from one day of a month to another, both included.
 const shareFrom = (c, ym, d1, d2) => { let n = 0; for (let d = d1; d <= d2; d++) n += dayShare(c, ym + '-' + pad(d)); return round2(n); };
-// The week around a day. Days before the allowance began, or on a trip, aren't part of it. Refunds and
+// The week around a day. Days before the allowance began aren't part of it. Refunds and
 // cashback count toward the month but not the week, so they don't make one week look roomy. What's left at
 // the start of the day is shared over the days left in proportion to their amounts, so spending less
 // raises the rest of the week and spending more lowers it.
@@ -253,7 +253,7 @@ function weekInfo(iso) {
   const mon = addDays(iso, -((weekday(iso) + 6) % 7)), days = [];
   for (let k = 0; k < 7; k++) {
     const d = addDays(mon, k), a = allowOn(d);
-    if (a && !tripOn(d)) days.push({ d, amt: allowAmt(a, d), sp: monthTx(ymOf(d)).reduce((n, t) => n + (t.type === 'exp' && t.d === d && t.cat === a.cat ? Math.max(0, spendAmt(t)) : 0), 0) });
+    if (a) days.push({ d, amt: allowAmt(a, d), sp: monthTx(ymOf(d)).reduce((n, t) => n + (t.type === 'exp' && t.d === d && t.cat === a.cat ? Math.max(0, spendAmt(t)) : 0), 0) });
   }
   if (!days.length) return null;
   const sum = (f, v) => days.reduce((n, x) => n + (f(x.d) ? x[v] : 0), 0), day = days.find(x => x.d === iso);
@@ -263,13 +263,12 @@ function weekInfo(iso) {
   return { total: round2(total), spent: round2(spent), left: round2(total - spent), base: day ? day.amt : 0, on: day ? round2(day.sp) : 0,
     limit: day ? round2(Math.max(0, open * day.amt / rest)) : null, rest, ratio: rest > 0 ? Math.max(0, open / rest) : 0, days };
 }
-// Finished weeks in a row within the allowance, and last week. Weeks spent wholly on a trip are skipped.
+// Finished weeks in a row within the allowance, and last week.
 function weekStreak() {
   const first = allTx().reduce((m, t) => t.type === 'exp' && (!m || t.d < m) ? t.d : m, '');
   let sun = addDays(todayISO(), -((weekday(todayISO()) + 6) % 7) - 1), streak = 0, last = null;
   for (let i = 0; i < 60 && first && sun >= first && allowOn(sun); i++, sun = addDays(sun, -7)) {
     const w = weekInfo(sun);
-    if (!w) continue;
     if (!last) last = w;
     if (w.spent > w.total + 0.5) break;
     streak++;
@@ -277,12 +276,11 @@ function weekStreak() {
   return last ? { streak, last } : null;
 }
 // Days in a row, back from yesterday, within that day's allowance as it stood that morning, and what
-// yesterday came to. Days on a trip are skipped.
+// yesterday came to.
 function allowStreak() {
   const first = allTx().reduce((m, t) => t.type === 'exp' && (!m || t.d < m) ? t.d : m, ''), y = addDays(todayISO(), -1);
   let streak = 0, yesterday = null;
   for (let i = 0, d = y; i < 366 && first && d >= first && allowOn(d); i++, d = addDays(d, -1)) {
-    if (tripOn(d)) continue;
     const w = weekInfo(d);
     if (d === y) yesterday = w;
     if (w.on > w.limit + 0.5) break;
@@ -999,9 +997,6 @@ function weekHero(P) {
       <div class="bar-sub"><span>${w.on > 0.004 ? `<span class="num">${money(w.on)}</span> spent so far` : 'Nothing spent yet'}</span>${left(w.on, w.limit)}</div>
       <p class="hero-note">For ${name}: <span class="num">${money(a.wd)}</span> a day ${allowDays(a)[0]}, <span class="num">${money(a.we)}</span> ${allowDays(a)[1]}.${
         w.limit < 0.5 ? ` This week's allowance is used up. A new week starts on Monday.` : d >= 0.5 ? ' Today has more because you spent less earlier this week.' : d <= -0.5 ? ' Today has less to make up for spending more earlier this week.' : ''}</p>`;
-  } else {
-    const trip = tripOn(today);
-    h += `<p class="hero-sub">${trip ? `You're on ${esc(trip.name)}, so there's no ${name} allowance today.` : 'No allowance today.'}</p>`;
   }
   if (w) h += `<div class="hero-month"><div class="hero-top"><span class="hero-k">This week</span><span class="hero-day">Until ${esc(dayLabel(end))}</span></div>
       <div class="hero-big wk${w.left < -0.004 ? ' t-bad' : ''}"><span class="num">${money(Math.abs(w.left))}</span><small>${w.left < -0.004 ? 'over this week' : 'left this week'}</small></div>
