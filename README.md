@@ -96,7 +96,10 @@ far, with a cheer when you've kept within it on recent days. The allowance is yo
 budget, or less when you need to make up for spending above plan or a monthly bill over
 budget. It never drops below half your daily budget, and whatever that leaves unmade comes out
 of the month's savings. Below that is one bar
-for the whole month's budget, with a marker for where today's plan is. Below
+for the whole month's budget, with a marker for where today's plan is. A striped part shows
+where the month is likely to end if you spend your daily budget from here. Once you're over budget,
+the bar marks where the budget was, and the figure beside it is still how far you are above
+today's plan. Tap the month for the likely month end in dollars. Below
 it are your categories in your own order, each with one status in words, and a switch
 to see spending by card. Tap the month or any category to see it day by day and over the
 last six months. Savings leads with **gross savings**: income less everything except Special
