@@ -204,10 +204,6 @@ const tripOn = d => (d && spCats().filter(c => hasDates(c) && d >= c.from && d <
 // A trip stays in the pickers until a month after it ends, or for entries dated within it.
 const spOpen = (c, d) => !hasDates(c) || c.to >= addDays(todayISO(), -30) || (!!d && d >= c.from && d <= c.to);
 const tripRange = c => hasDates(c) ? `${fmtDate(c.from)} – ${fmtDate(c.to)}` : '';
-// The yearly Special Spending budget, kept by year: settings.spBudgets = { '2026': 6000 }. A year without
-// its own figure keeps the latest earlier one. 0 means that year has none.
-const spBudgetOwn = y => { const v = (st().spBudgets || {})[y]; return typeof v === 'number' && v >= 0 ? v : null; };
-const spBudget = y => { const k = Object.keys(st().spBudgets || {}).filter(x => x <= y && spBudgetOwn(x) !== null).sort().pop(); return k ? spBudgetOwn(k) : 0; };
 const budgetCats = () => cats().filter(c => c.type === 'exp' && c.budget > 0);
 // The savings target is what's left of expected income once every monthly budget is spent.
 const saveTarget = () => { const inc = st().expIncome > 0 ? st().expIncome : 0, b = budgetCats().reduce((n, c) => n + c.budget, 0); return inc > b ? round2(inc - b) : 0; };
@@ -1294,6 +1290,10 @@ function spYear(y) {
 }
 const spSum = list => round2(list.reduce((n, t) => n + spendAmt(t), 0));
 const inMonth = (list, ym) => list.filter(t => ymOf(t.d) === ym);
+// The yearly Special Spending budget, kept by year: settings.spBudgets = { '2026': 6000 }. A year without
+// its own figure keeps the latest earlier one. 0 means that year has none.
+const spBudgetOwn = y => { const v = (st().spBudgets || {})[y]; return typeof v === 'number' && v >= 0 ? v : null; };
+const spBudget = y => { const k = Object.keys(st().spBudgets || {}).filter(x => x <= y && spBudgetOwn(x) !== null).sort().pop(); return k ? spBudgetOwn(k) : 0; };
 // The year against its budget, spread evenly over the days. Today counts in full, like the monthly plan.
 // "rate" is where the year ends if spending carries on as it has up to today. It waits for March, as one early
 // trip would throw it off, stops in the last week, when it says nothing new, and is left out while
