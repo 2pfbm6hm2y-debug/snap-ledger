@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.25.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -364,7 +364,7 @@ function elapsedFrac(ym) {
 function budgetStatus(spent, budget, frac, rr) {
   if (!(budget > 0)) return null;
   const runRate = rr !== undefined ? rr : budget * Math.min(1, Math.max(0, frac));
-  if (spent > budget + 0.004) return { k: 'bad', rank: 0, icon: ICON.over, label: 'Over', over: spent - budget, runRate };
+  if (spent > budget + 0.004) return { k: 'bad', rank: 0, icon: ICON.over, label: 'Over', over: spent - budget, ahead: spent - runRate, runRate };
   if (frac < 1 && spent > runRate + 0.004) return { k: 'warn', rank: 1, icon: ICON.warn, label: 'At risk', ahead: spent - runRate, runRate };
   return { k: 'good', rank: 2, icon: ICON.ok, label: frac >= 1 ? 'Within budget' : 'On track', under: runRate - spent, runRate };
 }
@@ -802,6 +802,7 @@ function monthPlan(ym) {
     status: totalB && !future ? budgetStatus(spentB, totalB, frac, plan) : null,
     due: past ? [] : monthly.filter(c => v(c) <= 0.004),
     overBills: monthly.filter(c => v(c) > c.budget + 0.004),
+    proj: isNow && totalB ? projectMonth(ym) : null,
     unb
   };
 }
@@ -875,22 +876,33 @@ const pillOf = x => x ? `<span class="pill ${x.k}">${x.icon || ''}${esc(x.label)
 // A category against its own budget: one status, in words, the same for daily and monthly ones.
 // Monthly bills aren't paced, so they stay on track until they go over budget.
 function catState(c, P) {
-  const v = P.sp[c.id] || 0, left = c.budget - v;
-  if (v > c.budget + 0.004) return { k: 'bad', icon: ICON.over, label: 'Over', text: `${money(v - c.budget)} over` };
-  const paced = !isMonthly(c) && P.isNow, plan = c.budget * P.frac;
+  const v = P.sp[c.id] || 0, left = c.budget - v, paced = !isMonthly(c) && P.isNow, plan = c.budget * P.frac;
+  if (v > c.budget + 0.004) return { k: 'bad', icon: ICON.over, label: 'Over', text: `${money(v - c.budget)} over`, long: `${money(v - c.budget)} over budget${paced && P.frac < 1 ? ` and ${money(v - plan)} over today's plan` : ''}` };
   if (paced && v > plan + 0.004) return { k: 'warn', icon: ICON.warn, label: 'At risk', text: `${money(v - c.budget * P.frac)} over plan`, long: `${money(v - c.budget * P.frac)} over today's plan` };
   // On track this month: how far under today's plan, the same measure as "over plan".
   if (paced) return { k: 'good', icon: ICON.ok, label: 'On track', text: plan - v < 0.5 ? 'On plan' : `${money(plan - v)} under plan`, long: plan - v < 0.5 ? 'Right on today\'s plan' : `${money(plan - v)} under today's plan` };
   return { k: 'good', icon: ICON.ok, label: P.past ? 'Within budget' : 'On track', text: `${money(left)} ${P.past ? 'under' : 'left'}` };
 }
 // The gap between spending and the plan, for the whole budget.
-function gapText(P) {
+function gapText(P, long) {
   const x = P.status;
   if (!x) return P.spentB > P.totalB + 0.004 ? `<span class="t-bad">${money(P.spentB - P.totalB)} over budget</span>` : `${money(P.totalB - P.spentB)} left`;
-  if (x.k === 'bad') return `<span class="t-bad">${money(x.over)} over budget</span>`;
+  if (x.k === 'bad') return `<span class="t-bad">${money(x.over)} over budget${long && P.frac < 1 ? ` and ${money(x.ahead)} over today's plan` : ''}</span>`;
   if (x.k === 'warn') return `<span class="t-warn">${money(x.ahead)} over today's plan</span>`;
   return `<span class="t-good">${P.isNow ? `${money(x.under)} under today's plan` : `${money(P.totalB - P.spentB)} under budget`}</span>`;
 }
+// Where the month's budgeted spending is likely to end, against the budget.
+const endGap = (end, budget) => { const d = end - budget; return Math.abs(d) < 0.5 ? 'on budget' : `${money(Math.abs(d))} ${d > 0 ? 'over' : 'under'} budget`; };
+// This month's likely end under the bar. Once the budget is used up, also how far spending is above
+// today's plan, since the line under the bar then says how far it's over the whole budget.
+function monthEndRows(P) {
+  const J = P.proj, x = P.status, over = J.budgeted > P.totalB + 0.5;
+  const ahead = x && x.k === 'bad' && P.frac < 1 ? `<div><span>Above today's plan</span><b class="num t-bad">${money(x.ahead)}</b></div>` : '';
+  const how = J.paced ? `<p class="hero-note">That's if you spend your <span class="num">${money(J.paced.daily0)}</span> daily budget from here.${J.paced.keepGain >= 0.5 ? ` Keeping to your allowance brings it to <span class="num">${money(J.budgeted - J.paced.keepGain)}</span>.` : ''}</p>` : '';
+  return `<div class="m-end">${ahead}<div><span>Likely month end</span><span><b class="num">≈${money(J.budgeted)}</b><small class="${over ? 't-bad' : ''}">${endGap(J.budgeted, P.totalB)}</small></span></div></div>${how}`;
+}
+// The big figure for a month without a daily allowance: what's left, or how far over it is.
+const leftBig = P => { const d = P.spentB - P.totalB, over = d > 0.004; return `<div class="hero-big${over ? ' t-bad' : ''}"><span class="num">${money(Math.abs(d))}</span><small>${over ? 'over budget' : 'left'}</small></div>`; };
 function heroSection(P) {
   const ym = P.ym, mName = monthName(ym), today = P.isNow && P.perDay !== null;
   let h = `<section class="sec hero">`;
@@ -929,21 +941,29 @@ function heroSection(P) {
   if (today) {
     // the month's bar follows below
   } else if (P.isNow) {
-    h += `<div class="hero-big"><span class="num">${money(Math.max(0, P.totalB - P.spentB))}</span><small>left</small></div>
+    h += `${leftBig(P)}
       <p class="hero-sub">Of your <span class="num">${money(P.totalB)}</span> budget for ${esc(mName)}.</p>`;
   } else if (P.past) {
     const d = P.spentB - P.totalB;
     h += `<div class="hero-big${d > 0.004 ? ' t-bad' : ''}"><span class="num">${money(Math.abs(d))}</span><small>${d > 0.004 ? 'over budget' : 'under budget'}</small></div>`;
   } else {
-    h += `<div class="hero-big"><span class="num">${money(Math.max(0, P.totalB - P.spentB))}</span><small>left</small></div>
+    h += `${leftBig(P)}
       <p class="hero-sub">Of your <span class="num">${money(P.totalB)}</span> budget.${P.spentB > 0.004 ? ` <span class="num">${money(P.spentB)}</span> already booked.` : ''}</p>`;
   }
-  // One bar for the whole budget. The marker is where spending would be today if it followed the plan.
-  const pct = Math.min(100, P.spentB / P.totalB * 100), mk0 = P.plan / P.totalB * 100, mk = P.isNow && mk0 > 0 && mk0 < 100 ? mk0 : null;
-  const fk = P.status ? P.status.k : 'idle';
-  h += `<div class="hbar${mk !== null ? ' marked' : ''}">${mk !== null ? `<span class="hbar-lab" style="left:${Math.min(92, Math.max(8, mk)).toFixed(1)}%">Today</span>` : ''}
-      <div class="track lg"><div class="fill ${fk}" style="width:${pct.toFixed(1)}%"></div>${mk !== null ? `<div class="tick" style="left:${mk.toFixed(1)}%"></div>` : ''}</div></div>
+  // One bar for the whole budget: solid for what's spent, striped up to the likely month end. Past the
+  // budget, the bar's full width becomes the larger of the two and a marker shows where the budget is.
+  // The other marker is where spending would be today if it followed the plan. It drops out when the
+  // two would overlap.
+  const end = P.proj ? P.proj.budgeted : 0, full = Math.max(P.totalB, P.spentB, end), at = n => Math.max(0, Math.min(100, n / full * 100));
+  const pct = at(P.spentB), endPct = at(end), bk = full > P.totalB + 0.5 ? at(P.totalB) : null, mk0 = at(P.plan);
+  const mk = P.isNow && mk0 > 0 && mk0 < 100 && (bk === null || bk - mk0 >= 13) ? mk0 : null;
+  const fk = P.status ? P.status.k : P.past && P.spentB > P.totalB + 0.004 ? 'bad' : 'idle';
+  const lab = (x, t) => x === null ? '' : `<span class="hbar-lab" style="left:${Math.min(92, Math.max(8, x)).toFixed(1)}%">${t}</span>`;
+  const tick = (x, cls) => x === null ? '' : `<div class="tick${cls}" style="left:${x.toFixed(1)}%"></div>`;
+  h += `<div class="hbar${mk !== null || bk !== null ? ' marked' : ''}">${lab(mk, 'Today')}${lab(bk, 'Budget')}
+      <div class="track lg">${endPct > pct ? `<div class="fill ${fk} proj" style="width:${endPct.toFixed(1)}%"></div>` : ''}<div class="fill ${fk}" style="width:${pct.toFixed(1)}%"></div>${tick(mk, '')}${tick(bk, ' bgt')}</div></div>
     ${P.future ? '' : `<div class="bar-sub"><span class="num">${money(P.spentB)} of ${money(P.totalB)}</span><span>${P.past ? `${Math.round(P.spentB / P.totalB * 100)}% of budget` : gapText(P)}</span></div>`}`;
+  if (P.proj) h += monthEndRows(P);
   const notes = [];
   if (P.isNow && P.overBills.length) notes.push(`${esc(listNames(P.overBills.map(c => c.name)))} ${P.overBills.length > 1 ? 'are' : 'is'} <span class="num">${money(P.overBills.reduce((n, c) => n + P.sp[c.id] - c.budget, 0))}</span> over budget, so there's less for daily spending.`);
   if (!P.past && P.due.length) notes.push(P.due.length > 3 ? `Still to come: <span class="num">${money(P.due.reduce((n, c) => n + c.budget, 0))}</span> in ${P.due.length} monthly bills.`
@@ -1015,14 +1035,14 @@ function statSheetHtml(id) {
   const tone = k => k === 'bad' ? 't-bad' : k === 'warn' ? 't-warn' : 't-good';
   if (all && P.totalB) {
     pill = P.future ? '<span class="pill idle">Not started</span>' : pillOf(P.status);
-    of = `of <span class="sm-num">${money(P.totalB)}</span>`; line = gapText(P);
+    of = `of <span class="sm-num">${money(P.totalB)}</span>`; line = gapText(P, true);
     if (P.perDay !== null) per = P.perDay < 0.5 ? 'Nothing left for daily spending.' : `<span class="num">${money(P.perDay)}</span> a day ${daysPhrase(P)}.`;
   } else if (all) {
     of = 'spent'; line = 'No budgets set';
   } else if (budgeted) {
     const x = catState(c, P);
     pill = pillOf(x);
-    of = `of <span class="sm-num">${money(c.budget)}</span>`; line = `<span class="${tone(x.k)}">${esc(x.long || (x.k === 'bad' ? x.text + ' budget' : x.text))}</span>`;
+    of = `of <span class="sm-num">${money(c.budget)}</span>`; line = `<span class="${tone(x.k)}">${esc(x.long || x.text)}</span>`;
     if (!mon && P.isNow) {
       const before = v - spentOn(ym, todayISO(), new Set([id])), left = Math.min(c.budget / P.days, Math.max(0, c.budget - before) / P.daysLeft);
       per = left < 0.5 ? `Nothing left ${P.daysLeft === 1 ? 'for today' : 'for the rest of the month'}.` : `<span class="num">${money(left)}</span> a day ${daysPhrase(P)}.`;
@@ -1030,6 +1050,9 @@ function statSheetHtml(id) {
   } else {
     of = 'spent'; line = 'No budget set';
   }
+  // Where it's likely to end, for the whole budget or a category that's paced through the month.
+  const end = !P.proj ? null : all ? P.proj.budgeted : budgeted && !mon ? P.proj.ends[id] : null;
+  if (end > 0) per += ` Likely to end the month at <span class="num">${money(end)}</span>, ${endGap(end, all ? P.totalB : c.budget)}.`;
   const shown = all && !P.totalB ? Object.keys(P.sp).reduce((n, k) => n + (isOutside(k) ? 0 : P.sp[k]), 0) : v;
   // Day by day. For the whole month that's daily categories only, so a monthly bill landing
   // doesn't read as a blowout. A category with a daily budget is measured against its share a day.
@@ -1113,6 +1136,7 @@ function projectMonth(ym) {
   const f = monthFlow(ym), sp = spendByCat(ym), b = budgetCats(), exp = st().expIncome > 0 ? st().expIncome : 0;
   const today = todayISO(), daily = b.filter(c => !isMonthly(c));
   let spend = 0, paced = null;
+  const ends = {};
   if (ym === ymOf(today) && daily.length) {
     const days = daysIn(ym), n = days - (+today.slice(8, 10)) + 1, above = [];
     let beforeT = 0, onT = 0, d0T = 0, rest = 0, laterT = 0;
@@ -1123,7 +1147,8 @@ function projectMonth(ym) {
       // Days after today: the daily budget, or what's already dated for them if more.
       const r = Math.max(later, d0 * (n - 1));
       beforeT += before; onT += on; d0T += d0; rest += r; laterT += later;
-      if (before + Math.max(on, d0) + r > c.budget + 0.5) above.push(c);
+      ends[c.id] = round2(before + Math.max(on, d0) + r);
+      if (ends[c.id] > c.budget + 0.5) above.push(c);
     });
     const proj = beforeT + Math.max(onT, d0T) + rest, limit = dayLimit(today).limit;
     spend += proj;
@@ -1132,10 +1157,12 @@ function projectMonth(ym) {
     const keepGain = Math.max(0, proj - (beforeT + Math.max(onT, limit) + Math.max(laterT, limit * (n - 1))));
     paced = { daily0: daily.reduce((n, c) => n + c.budget, 0) / days, above, overBills: b.filter(c => isMonthly(c) && (sp[c.id] || 0) > c.budget + 0.004), limit, keepGain };
   } else b.forEach(c => { spend += Math.max(c.budget, sp[c.id] || 0); });
+  // Where the budgeted categories end up on their own, to compare with the month's budget.
+  const budgeted = round2(spend);
   let special = 0;
   Object.keys(sp).forEach(id => { if (!b.some(c => c.id === id)) { spend += sp[id]; if (isOutside(id)) special += sp[id]; } });
   const inc = Math.max(f.inc, exp);
-  return { inc: round2(inc), incExpected: exp > f.inc, sp: round2(spend), special: round2(special), gross: round2(inc - spend + special), saved: round2(inc - spend), actual: f, paced };
+  return { inc: round2(inc), incExpected: exp > f.inc, sp: round2(spend), special: round2(special), gross: round2(inc - spend + special), saved: round2(inc - spend), actual: f, paced, budgeted, ends };
 }
 // Projected gross savings at the start of a given day this month, before anything dated that day: what
 // was spent and earned before it, with the daily budget for that day and every day after.
