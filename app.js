@@ -161,6 +161,7 @@ const S = {
   filterAcc: null, filterCat: null,
   statsBy: 'cat',
   budgetEdit: false,
+  bgtFrom: null,          // the budget open in the Budget tab: its start month, '' for the first one, null for this month's
   sheet: null,
   imp: { files: [], accountId: lsGet('snapledger:lastCard') || '', text: '', status: 'idle', rows: [], skipped: [], notes: '', error: '', phase: '', stopped: false, source: '', showSource: false, fromInbox: null },
   inbox: null,            // payments from email: link, key and waiting payments, kept outside backups
@@ -203,10 +204,26 @@ const tripOn = d => (d && spCats().filter(c => hasDates(c) && d >= c.from && d <
 // A trip stays in the pickers until a month after it ends, or for entries dated within it.
 const spOpen = (c, d) => !hasDates(c) || c.to >= addDays(todayISO(), -30) || (!!d && d >= c.from && d <= c.to);
 const tripRange = c => hasDates(c) ? `${fmtDate(c.from)} – ${fmtDate(c.to)}` : '';
-const budgetCats = () => cats().filter(c => c.type === 'exp' && c.budget > 0);
+/* Budgets can change over time. The first budget lives on the categories (c.budget, c.freq) and in
+   settings.expIncome. Each later one is in settings.plans, sorted by start month, as { from: 'YYYY-MM',
+   budgets: { catId: amount }, monthly: [catId], income }, and holds from its first month until the next
+   one starts. So a new budget for 2027 leaves 2026 as it was. */
+const thisYm = () => ymOf(todayISO());
+const plans = () => (st() && st().plans) || [];
+const planOn = ym => plans().filter(p => p.from <= ym).pop() || null;
+const planAt = from => plans().find(p => p.from === from) || null;
+// A category as a budget has it: its amount, and whether it's a monthly bill.
+const catIn = (c, p) => p ? Object.assign({}, c, { budget: p.budgets[c.id] || null, freq: p.monthly.includes(c.id) ? 'monthly' : undefined }) : c;
+const budgetCats = (ym = thisYm()) => { const p = planOn(ym); return cats().filter(c => c.type === 'exp').map(c => catIn(c, p)).filter(c => c.budget > 0); };
+const incomeIn = p => { const v = p ? p.income : st().expIncome; return v > 0 ? v : 0; };
+const incomeOn = ym => incomeIn(planOn(ym));
+const billOn = (id, iso) => { const c = catById(id); return !!c && isMonthly(catIn(c, planOn(ymOf(iso)))); };
 // The savings target is what's left of expected income once every monthly budget is spent.
-const saveTarget = () => { const inc = st().expIncome > 0 ? st().expIncome : 0, b = budgetCats().reduce((n, c) => n + c.budget, 0); return inc > b ? round2(inc - b) : 0; };
-const targetText = () => { const inc = st().expIncome > 0 ? st().expIncome : 0; return !inc ? 'Not set' : money(saveTarget(), 0); };
+const saveTarget = (ym = thisYm()) => { const inc = incomeOn(ym), b = budgetCats(ym).reduce((n, c) => n + c.budget, 0); return inc > b ? round2(inc - b) : 0; };
+// The budget open in the Budget tab (null for the first one), and a month it applies to.
+const openPlan = () => S.bgtFrom === null ? planOn(thisYm()) : planAt(S.bgtFrom);
+const planMonth = p => p ? p.from : plans().length ? addMonths(plans()[0].from, -1) : thisYm();
+const targetText = () => { const p = openPlan(); return !incomeIn(p) ? 'Not set' : money(saveTarget(planMonth(p)), 0); };
 // Monthly categories (c.freq === 'monthly') are bills that land once a month, like rent or utilities.
 // They're judged against their own budget only, not the daily pace.
 const isMonthly = c => !!c && c.freq === 'monthly';
@@ -669,7 +686,7 @@ function setupSteps() {
     { id: 'first', t: 'Add your first transactions', h: "Review what came in from your emails, or screenshot your bank app's list and add it in Scan. Or tap + to add one by hand.", done: allTx().some(t => t.type !== 'adj') }];
   if (atLeast('budget')) steps.push({ id: 'budgets', t: 'Set monthly budgets', h: 'A monthly amount per category. Stats turns it into what you can spend each day.', done: budgetCats().length > 0 });
   if (atLeast('plan')) {
-    steps.push({ id: 'income', t: 'Set your expected income', h: "Your savings target is what's left after your budgets, and Stats projects what you'll save.", done: st().expIncome > 0 });
+    steps.push({ id: 'income', t: 'Set your expected income', h: "Your savings target is what's left after your budgets, and Stats projects what you'll save.", done: incomeOn(thisYm()) > 0 });
     steps.push({ id: 'balances', t: 'Add your balances', h: "Copy each card's balance from your bank app, so your totals always match.", done: Object.keys(balances()).length > 0, opt: true });
   }
   return steps;
@@ -691,7 +708,7 @@ function setupGo(id) {
   if (id === 'cards') { S.tab = 'cards'; render(); if (!accts().length) openSheet({ kind: 'card', id: null, first: true }); return; }
   if (id === 'first') { S.tab = 'import'; render(); window.scrollTo(0, 0); return; }
   if (id === 'budgets' || id === 'income') {
-    S.tab = 'budget'; render(); window.scrollTo(0, 0);
+    S.tab = 'budget'; S.bgtFrom = null; render(); window.scrollTo(0, 0);
     if (id === 'income') { const f = $('#s-inc'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }
     return;
   }
@@ -707,7 +724,7 @@ function vLedger() {
   // Spent counts the monthly budget's categories, unless you're looking at one category.
   const tt = totals(list.filter(t => S.filterCat || !isOutside(t.cat)));
   const spec = S.filterCat ? 0 : round2(list.reduce((n, t) => n + (t.type === 'exp' && isOutside(t.cat) ? spendAmt(t) : 0), 0));
-  const bCats = budgetCats();
+  const bCats = budgetCats(S.month);
   const budgetTotal = bCats.reduce((s, c) => s + c.budget, 0);
   const sp = spendByCat(S.month);
   const left = budgetTotal - bCats.reduce((s, c) => s + (sp[c.id] || 0), 0);
@@ -782,7 +799,7 @@ function monthPlan(ym) {
   const today = todayISO(), nowYm = ymOf(today), sp = spendByCat(ym);
   const isNow = ym === nowYm, past = ym < nowYm, future = ym > nowYm, days = daysIn(ym);
   const day = isNow ? +today.slice(8, 10) : past ? days : 0, frac = elapsedFrac(ym);
-  const withB = budgetCats(), daily = withB.filter(c => !isMonthly(c)), monthly = withB.filter(isMonthly);
+  const withB = budgetCats(ym), daily = withB.filter(c => !isMonthly(c)), monthly = withB.filter(isMonthly);
   const v = c => sp[c.id] || 0, sum = (list, f) => list.reduce((n, c) => n + f(c), 0);
   const dB = sum(daily, c => c.budget), dSp = sum(daily, v);
   const totalB = sum(withB, c => c.budget), spentB = sum(withB, v);
@@ -814,7 +831,7 @@ function monthPlan(ym) {
 // Also what they spent that day.
 const ALLOW_FLOOR = 0.5;
 function dayLimit(iso) {
-  const ym = ymOf(iso), d = +iso.slice(8, 10), b = budgetCats(), daily = b.filter(c => !isMonthly(c)), monthly = b.filter(isMonthly);
+  const ym = ymOf(iso), d = +iso.slice(8, 10), b = budgetCats(ym), daily = b.filter(c => !isMonthly(c)), monthly = b.filter(isMonthly);
   const dB = daily.reduce((n, c) => n + c.budget, 0);
   if (!(dB > 0)) return null;
   const dIds = new Set(daily.map(c => c.id)), mSp = {};
@@ -968,7 +985,7 @@ function heroLinks(ym) {
   let save = '';
   const since = atLeast('plan') && savingsSince(), nowYm = ymOf(todayISO());
   if (since && since <= ym) {
-    const proj = ym >= nowYm, saved = (proj ? projectMonth(ym) : monthFlow(ym)).gross, target = saveTarget();
+    const proj = ym >= nowYm, saved = (proj ? projectMonth(ym) : monthFlow(ym)).gross, target = saveTarget(ym);
     const verb = proj ? (saved >= 0 ? 'Projected gross savings' : 'Projected gross shortfall') : (saved >= 0 ? 'Gross savings' : 'Gross shortfall');
     const cls = saved < 0 ? 't-bad' : target && saved >= target - 0.004 ? 't-good' : '';
     const d = ym === nowYm ? projDelta() : null;
@@ -1017,7 +1034,7 @@ function statSheet(el, s) {
   try { el.innerHTML = statSheetHtml(s.id); } finally { moneyDp = null; }
 }
 function statSheetHtml(id) {
-  const ym = S.month, P = monthPlan(ym), all = id === 'all', c = all ? null : catById(id);
+  const ym = S.month, P = monthPlan(ym), all = id === 'all', c = all ? null : P.withB.find(x => x.id === id) || catById(id);
   const mName = monthName(ym), budgeted = !all && P.withB.some(x => x.id === id), mon = budgeted && isMonthly(c);
   const name = all ? (P.totalB ? `${mName} budget` : `${mName} spending`) : catName(id);
   const v = all ? P.spentB : P.sp[id] || 0;
@@ -1052,8 +1069,10 @@ function statSheetHtml(id) {
   const calB = all ? (P.totalB && P.daily.length ? P.dB : 0) : budgeted && !mon ? c.budget : 0;
   const cal = calendar(ym, calIds ? (k => calIds.has(k)) : (k => !isOutside(k)), calB / P.days, all ? 'all' : id);
   // Six months: the whole budget, or this category, against its budget line.
-  const tIds = all ? (P.totalB ? new Set(P.withB.map(x => x.id)) : null) : new Set([id]);
-  const tr = trendChart(ym, tIds ? (k => tIds.has(k)) : (k => !isOutside(k)), all ? P.totalB : budgeted ? c.budget : 0);
+  // Each month is measured against the budget it had then.
+  const tCats = m => { const b = budgetCats(m); return all ? (b.length ? b : P.withB) : b.filter(x => x.id === id); };
+  const tr = trendChart(ym, !all ? ((k) => k === id) : P.totalB ? ((k, m) => tCats(m).some(x => x.id === k)) : (k => !isOutside(k)),
+    m => all && (!P.totalB || !budgetCats(m).length) ? 0 : tCats(m).reduce((n, x) => n + x.budget, 0));
   const split = all && P.totalB && P.monthly.length && P.daily.length;
   return `<div class="grab"></div>
     <p class="st-k">${esc(monthLabel(ym))}</p>
@@ -1091,17 +1110,22 @@ function calendar(ym, inSel, allow, cid) {
     : 'Tap a day to see what was spent.';
   return `<div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="cal-w">${w}</span>`).join('')}${cells}</div><p class="st-note">${note}</p>`;
 }
-// Six months up to this one, with the monthly budget as a labelled dashed line.
-function trendChart(ym, inSel, budget) {
+// Six months up to this one, with the monthly budget as a labelled dashed line. The line steps where
+// the budget changed. inSel(cat, month) picks what counts, budgetOf(month) is what it's measured against.
+function trendChart(ym, inSel, budgetOf) {
   const months = []; for (let k = -5; k <= 0; k++) months.push(addMonths(ym, k));
-  const vals = months.map(m => { const sp = spendByCat(m); return Object.keys(sp).reduce((n, k) => n + (inSel(k) ? sp[k] : 0), 0); });
-  const max = Math.max(1, budget, ...vals) * 1.08;
+  const vals = months.map(m => { const sp = spendByCat(m); return Object.keys(sp).reduce((n, k) => n + (inSel(k, m) ? sp[k] : 0), 0); });
+  const buds = months.map(budgetOf), max = Math.max(1, ...buds, ...vals) * 1.08;
   const prev = vals.slice(0, 5).filter(x => x > 0.004), avg = prev.length ? prev.reduce((n, x) => n + x, 0) / prev.length : 0;
-  const bPct = budget / max * 100;
-  return `<div class="trend">${months.map((m, i) => `<button class="tb${m === ym ? ' cur' : ''}${budget && vals[i] > budget + 0.004 ? ' over' : ''}" data-act="goto-month" data-ym="${m}" aria-label="${esc(monthLabel(m))}: ${money(vals[i])}${budget ? ' of ' + money(budget) : ''}">
+  const runs = [];
+  buds.forEach((b, i) => { const x = runs[runs.length - 1]; if (x && Math.abs(x.b - b) < 0.005) x.n++; else runs.push({ b, i, n: 1 }); });
+  // Columns are a sixth of the width with 8px between them, so a run's line meets the next one mid-gap.
+  const line = x => `<div class="trend-b" style="bottom:${(x.b / max * 100).toFixed(1)}%;left:${x.i ? `calc((100% + 8px) / 6 * ${x.i} - 4px)` : '0'};right:${x.i + x.n < 6 ? `calc((100% + 8px) / 6 * ${6 - x.i - x.n} - 4px)` : '0'}"><span>${x.n > 1 ? 'Budget ' : ''}${money(x.b)}</span></div>`;
+  const lines = runs.filter(x => x.b > 0).map(line).join('');
+  return `<div class="trend">${months.map((m, i) => `<button class="tb${m === ym ? ' cur' : ''}${buds[i] && vals[i] > buds[i] + 0.004 ? ' over' : ''}" data-act="goto-month" data-ym="${m}" aria-label="${esc(monthLabel(m))}: ${money(vals[i])}${buds[i] ? ' of ' + money(buds[i]) : ''}">
       <span class="tb-val" style="bottom:${(vals[i] / max * 100).toFixed(1)}%">${money(vals[i])}</span>
       <span class="tb-bar" style="height:${(vals[i] / max * 100).toFixed(1)}%"></span></button>`).join('')}
-      ${budget ? `<div class="trend-ov" aria-hidden="true"><div class="trend-b" style="bottom:${bPct.toFixed(1)}%"><span>Budget ${money(budget)}</span></div></div>` : ''}</div>
+      ${lines ? `<div class="trend-ov" aria-hidden="true">${lines}</div>` : ''}</div>
     <div class="trend-labs">${months.map(m => `<span class="${m === ym ? 'cur' : ''}">${esc(monthShort(m))}</span>`).join('')}</div>
     <p class="st-note">${avg ? `Average before ${esc(monthName(ym))}: <span class="num">${money(avg)}</span> a month. ` : ''}Tap a month to see it.</p>`;
 }
@@ -1124,7 +1148,7 @@ function monthFlow(ym) {
 // day cancel out. Monthly bills count at their budget, or what's been paid if more. Future months
 // count every budget in full. Spending in categories without a budget or outside it counts as it is.
 function projectMonth(ym) {
-  const f = monthFlow(ym), sp = spendByCat(ym), b = budgetCats(), exp = st().expIncome > 0 ? st().expIncome : 0;
+  const f = monthFlow(ym), sp = spendByCat(ym), b = budgetCats(ym), exp = incomeOn(ym);
   const today = todayISO(), daily = b.filter(c => !isMonthly(c));
   let spend = 0, paced = null;
   const ends = {};
@@ -1158,7 +1182,7 @@ function projectMonth(ym) {
 // Projected gross savings at the start of a given day this month, before anything dated that day: what
 // was spent and earned before it, with the daily budget for that day and every day after.
 function projectAtStart(iso) {
-  const ym = ymOf(iso), b = budgetCats(), days = daysIn(ym), left = days - (+iso.slice(8, 10)) + 1, exp = st().expIncome > 0 ? st().expIncome : 0;
+  const ym = ymOf(iso), b = budgetCats(ym), days = daysIn(ym), left = days - (+iso.slice(8, 10)) + 1, exp = incomeOn(ym);
   let inc = 0, spend = 0;
   const sp = {};
   monthTx(ym).forEach(t => {
@@ -1185,11 +1209,11 @@ const deltaTag = d => d === null ? '' : Math.abs(d) < 0.5 ? '<span class="dl">Ye
 function savingsSince() {
   const nowYm = ymOf(todayISO());
   let since = Object.keys(mo()).filter(m => monthTx(m).some(t => t.type === 'inc')).sort()[0];
-  if (st().expIncome > 0 && (!since || since > nowYm)) since = nowYm;
+  if (incomeOn(nowYm) > 0 && (!since || since > nowYm)) since = nowYm;
   return since;
 }
 function savingsSection(ym) {
-  const target = saveTarget();
+  const target = saveTarget(ym);
   const nowYm = ymOf(todayISO()), ahead = ym >= nowYm, since = savingsSince();
   const head = `<section class="sec" id="savings"><div class="sec-h"><h2>Savings</h2>${target ? `<span class="sec-r">Target <span class="num">${money(target)}</span> a month</span>` : ''}</div>`;
   if (!since) {
@@ -1212,12 +1236,12 @@ function savingsSection(ym) {
   // How gross savings is worked out, then straight below it, how that compares with the target.
   const everyday = round2(cur.sp - cur.special);
   h += `<p class="sv-note">${ahead
-    ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats().length ? 'if every budget is used up' : 'so far'}, before special spending.`
+    ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats(ym).length ? 'if every budget is used up' : 'so far'}, before special spending.`
     : `Income <span class="num">${money(cur.inc)}</span> − spending <span class="num">${money(everyday)}</span>, before special spending.`}</p>`;
   if (target && hit) h += `<p class="sv-why">That reaches your target.</p>`;
   if (target && ahead && !hit) {
     // Why the projection falls short of the target, and what would make it up.
-    const sp = spendByCat(ym), b = budgetCats(), gap = target - saved, P = cur.paced;
+    const sp = spendByCat(ym), b = budgetCats(ym), gap = target - saved, P = cur.paced;
     const extra = Object.keys(sp).reduce((n, id) => n + (b.some(c => c.id === id) || isOutside(id) ? 0 : Math.max(0, sp[id])), 0);
     let why, fix;
     if (P) {
@@ -1244,18 +1268,19 @@ function savingsSection(ym) {
   // Last six months, this one projected.
   const months = []; for (let k = -5; k <= 0; k++) { const m = addMonths(ym, k); if (m >= since) months.push(Object.assign(mine(m), { ym: m })); }
   const past = []; for (let m = since; m < nowYm && m <= ym; m = addMonths(m, 1)) past.push(monthFlow(m));
-  let streak = 0; for (let i = past.length - 1; i >= 0 && (target ? past[i].gross >= target - 0.004 : past[i].gross > 0); i--) streak++;
+  let streak = 0; for (let i = past.length - 1; i >= 0 && (saveTarget(past[i].ym) ? past[i].gross >= saveTarget(past[i].ym) - 0.004 : !target && past[i].gross > 0); i--) streak++;
   if (streak >= 2) h += `<p class="save-cheer">${target ? `Target hit ${streak} months in a row.` : `${streak} months in a row with money saved.`}</p>`;
   if (months.length > 1) {
     // Each bar is gross savings against the target line. The hollow end is what special spending
     // took, so the solid part left is net savings. The legend only lists what's on the chart.
-    const max = Math.max(1, target, ...months.map(x => Math.abs(x.gross))) * 1.1, pct = v => (v / max * 100).toFixed(1);
+    const tgts = months.map(x => saveTarget(x.ym)), anyT = tgts.some(t => t > 0);
+    const max = Math.max(1, ...tgts, ...months.map(x => Math.abs(x.gross))) * 1.1, pct = v => (v / max * 100).toFixed(1);
     const kind = x => x.gross < 0 ? 'down' : 'net';
     const anyDown = months.some(x => x.gross < 0), anyProj = months.some(x => x.ym >= nowYm);
     const chip = (cls, label) => `<span><i class="${cls}"></i>${label}</span>`;
     // Heading right above the bars, with the number column labelled once. Legend underneath.
     const legend = `<div class="lgd">${[
-      chip('net', 'Net savings'), chip('sp', esc(spName)), chip('gr', 'Gross savings'), target ? chip('tg', 'Target') : '',
+      chip('net', 'Net savings'), chip('sp', esc(spName)), chip('gr', 'Gross savings'), anyT ? chip('tg', 'Target') : '',
       anyDown ? chip('down', 'Spent more than earned') : '', anyProj ? chip('pj', 'Projected') : ''].join('')}</div>`;
     // Faint gridlines at round amounts behind the bars, labelled underneath, to gauge each part.
     const raw = max / 4, p10 = 10 ** Math.floor(Math.log10(raw)), f = raw / p10;
@@ -1265,11 +1290,11 @@ function savingsSection(ym) {
     const grid = `<div class="sv-grid" aria-hidden="true">${ticks.map(v => `<i style="left:${pct(v)}%"></i>`).join('')}</div>`;
     const axis = `<div class="sv-axis" aria-hidden="true"><span></span><span class="sv-ax">${[0].concat(ticks).map(v => `<i style="left:${pct(v)}%">${axLabel(v)}</i>`).join('')}</span><span></span></div>`;
     h += `<div class="sv-chart"><div class="sv-ch sv-ch-row"><span>Savings by month</span><span>Gross</span></div>`;
-    h += `<div class="sv-hist">${grid}` + months.map(x => {
+    h += `<div class="sv-hist">${grid}` + months.map((x, i) => {
       const proj = x.ym >= nowYm, k = kind(x), cut = x.gross > 0 ? Math.min(x.special, x.gross) : 0;
       return `<button class="sv-row${x.ym === ym ? ' cur' : ''}" data-act="goto-month" data-ym="${x.ym}" aria-label="${esc(monthLabel(x.ym))}: ${money(x.gross)} gross${x.special > 0.004 ? `, ${money(x.saved)} net after special spending` : ''}${proj ? ', projected' : ''}">
         <span class="sv-m">${esc(monthShort(x.ym))}</span>
-        <span class="sp-track">${target ? `<i class="save-tgt" style="left:${pct(target)}%"></i>` : ''}<span class="save-fill ${k}${proj ? ' proj' : ''}" style="width:${pct(Math.abs(x.gross))}%"></span>${cut > 0.004 ? `<span class="save-sp ${k}${proj ? ' proj' : ''}" style="left:${pct(x.gross - cut)}%;width:${pct(cut)}%"></span>` : ''}</span>
+        <span class="sp-track">${tgts[i] ? `<i class="save-tgt" style="left:${pct(tgts[i])}%"></i>` : ''}<span class="save-fill ${k}${proj ? ' proj' : ''}" style="width:${pct(Math.abs(x.gross))}%"></span>${cut > 0.004 ? `<span class="save-sp ${k}${proj ? ' proj' : ''}" style="left:${pct(x.gross - cut)}%;width:${pct(cut)}%"></span>` : ''}</span>
         <span class="num sv-v${x.gross < 0 ? ' t-bad' : ''}">${proj ? '≈' : ''}${money(x.gross)}</span></button>`;
     }).join('') + `</div>${axis}${legend}</div>`;
   }
@@ -1325,10 +1350,61 @@ function specialSheet(el, s) {
 }
 const specialName = () => SP_NAME;
 
+// What a budget is called: the months it covers. A whole calendar year is just the year.
+function planName(p) {
+  const list = plans(), mon = ym => monthShort(ym) + ' ' + ym.slice(0, 4), next = list[p ? list.indexOf(p) + 1 : 0];
+  if (!next) return p ? 'From ' + mon(p.from) : 'Every month';
+  const end = addMonths(next.from, -1);
+  if (!p) return 'Until ' + mon(end);
+  if (p.from === end) return mon(end);
+  const y = end.slice(0, 4), same = p.from.slice(0, 4) === y;
+  return same && p.from.endsWith('-01') && end.endsWith('-12') ? y : `${same ? monthShort(p.from) : mon(p.from)} – ${mon(end)}`;
+}
+// The Budget tab's row of budgets, and what the open one covers.
+function planPicker(p) {
+  const list = plans(), now = planOn(thisYm()), started = !p || p.from <= thisYm();
+  const chip = x => `<button class="chip${x === p ? ' on' : ''}" data-act="plan-open" data-from="${x ? esc(x.from) : ''}" aria-pressed="${x === p}">${esc(planName(x))}</button>`;
+  const note = !list.length ? 'The same budget applies to every month. Add a new one to change it from a month you choose, like next January.'
+    : p === now ? 'This is the budget in use now.' : started ? 'This budget has ended. Changing it changes how those months are measured.'
+    : `Starts in ${esc(monthLabel(p.from))}. Until then, your current budget stays in use.`;
+  return `<div class="chips wrap" role="group" aria-label="Budgets by period">${[null].concat(list).map(chip).join('')}<button class="chip" data-act="plan-new">+ New budget</button></div>
+    <p class="muted" style="font-size:13px;margin:0 0 14px">${note}${p ? ` <button class="lnk" data-act="plan-edit" data-from="${esc(p.from)}">Change start or remove</button>` : ''}</p>`;
+}
+function planSheet(el, s) {
+  const p = s.from ? planAt(s.from) : null, y0 = +todayISO().slice(0, 4);
+  let from = p ? p.from : (y0 + 1) + '-01';
+  while (!p && planAt(from)) from = addMonths(from, 12);
+  const first = Math.min(y0 - 1, +from.slice(0, 4), ...Object.keys(mo()).map(m => +m.slice(0, 4))), last = Math.max(y0 + 5, +from.slice(0, 4)), years = [];
+  for (let y = first; y <= last; y++) years.push(y);
+  el.innerHTML = `<div class="grab"></div><h2>${p ? 'Change budget' : 'New budget'}</h2>
+    <div class="row2"><label class="field"><span>Starts in</span><select class="in" id="pl-m">${Array.from({ length: 12 }, (_, i) => `<option value="${pad(i + 1)}"${from.slice(5) === pad(i + 1) ? ' selected' : ''}>${esc(monthName('2026-' + pad(i + 1)))}</option>`).join('')}</select></label>
+    <label class="field"><span>Year</span><select class="in" id="pl-y">${years.map(y => `<option${String(y) === from.slice(0, 4) ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
+    <p class="muted" style="font-size:13px;margin-top:-4px">${p ? 'It applies until your next budget starts. If you remove it, the budget before it carries on.' : 'It starts as a copy of the budget before it, so you only change what\'s different. Earlier months keep the budget they have.'}</p>
+    <div class="sheet-actions">${p ? '<button class="btn danger" data-act="plan-del">Remove</button>' : '<button class="btn" data-act="close-sheet">Cancel</button>'}<button class="btn primary" data-act="plan-save">${p ? 'Save' : 'Create'}</button></div>`;
+}
+function savePlan() {
+  const s = S.sheet, from = $('#pl-y').value + '-' + $('#pl-m').value, p = s.from ? planAt(s.from) : null;
+  if (planAt(from) && planAt(from) !== p) return toast(`You already have a budget starting in ${monthLabel(from)}.`);
+  if (p) p.from = from;
+  else {
+    const src = planOn(from), c = cats().filter(x => x.type === 'exp').map(x => catIn(x, src)), budgets = {};
+    c.forEach(x => { if (x.budget > 0) budgets[x.id] = x.budget; });
+    st().plans = plans().concat({ from, budgets, monthly: c.filter(isMonthly).map(x => x.id), income: incomeIn(src) || null });
+  }
+  st().plans.sort((a, b) => a.from.localeCompare(b.from));
+  S.bgtFrom = from; saveSettings(); closeSheet(); render(); window.scrollTo(0, 0);
+  toast(p ? 'Saved.' : `Budget from ${monthLabel(from)} added.`);
+}
+function removePlan() {
+  st().plans = plans().filter(p => p.from !== S.sheet.from);
+  if (!st().plans.length) delete st().plans;
+  S.bgtFrom = null; saveSettings(); closeSheet(); render(); window.scrollTo(0, 0); toast('Budget removed.');
+}
 function vBudget() {
-  const inB = cats().filter(c => c.type === 'exp');
+  const p = openPlan(), inB = cats().filter(c => c.type === 'exp').map(c => catIn(c, p));
   const total = inB.reduce((s, c) => s + (c.budget > 0 ? c.budget : 0), 0);
-  return `<section class="sec"><div class="sec-h"><h2>Monthly budgets</h2><span class="muted" style="font-size:13px">Same every month</span></div>
+  return `<section class="sec"><div class="sec-h"><h2>Monthly budgets</h2></div>
+    ${planPicker(p)}
     <p class="muted" style="font-size:13px;margin:0 0 12px">How much you plan to spend in each category. Leave a box empty for no budget. Changes save as you go, and your progress shows on the Stats tab.</p>
     <div class="bgt-edit">${inB.map(c => `<label for="b-${esc(c.id)}">${esc(c.name)}</label>
       <input class="in num" id="b-${esc(c.id)}" data-set="budget" data-id="${esc(c.id)}" inputmode="decimal" placeholder="No budget" value="${c.budget > 0 ? c.budget : ''}">`).join('')}
@@ -1343,7 +1419,7 @@ function vBudget() {
   ${atLeast('plan') ? `<section class="sec"><div class="sec-h"><h2>Savings</h2></div>
     <p class="muted" style="font-size:13px;margin:0 0 12px">Your savings target is your expected income minus your monthly budgets, so keeping to every budget hits it. Stats projects how much you'll keep this month and tracks each month against it.</p>
     <div class="bgt-edit">
-      <label for="s-inc">Expected monthly income</label><input class="in num" id="s-inc" data-set="expIncome" inputmode="decimal" placeholder="Not set" value="${st().expIncome > 0 ? st().expIncome : ''}">
+      <label for="s-inc">Expected monthly income</label><input class="in num" id="s-inc" data-set="expIncome" inputmode="decimal" placeholder="Not set" value="${incomeIn(p) || ''}">
       <b class="bgt-total-l">Savings target</b><span class="num bgt-total" id="s-tgt-v">${esc(targetText())}</span>
     </div>
   </section>` : ''}
@@ -1908,7 +1984,7 @@ async function readStatements() {
 function tripDefault(r) {
   if (r.picked) return r;
   const trip = tripOn(r.d);
-  if (r.kind === 'exp' && trip && !isMonthly(catById(r.cat))) Object.assign(r, { kind: 'sp', home: r.cat, cat: trip.id, trip: trip.id, conf: 'high' });
+  if (r.kind === 'exp' && trip && !billOn(r.cat, r.d)) Object.assign(r, { kind: 'sp', home: r.cat, cat: trip.id, trip: trip.id, conf: 'high' });
   else if (r.trip && r.kind === 'sp' && r.cat === r.trip && trip && trip.id !== r.trip) Object.assign(r, { cat: trip.id, trip: trip.id });
   else if (r.trip && r.kind === 'sp' && r.cat === r.trip && !trip) { Object.assign(r, { kind: 'exp', cat: catFits('exp', r.home) ? r.home : fallbackCat('exp') }); delete r.trip; }
   return r;
@@ -2384,6 +2460,8 @@ function renderSheet() {
     renderWelcome(el, s);
   } else if (s.kind === 'special') {
     specialSheet(el, s);
+  } else if (s.kind === 'plan') {
+    planSheet(el, s);
   } else if (s.kind === 'spcat') {
     spSheet(el, s);
   } else if (s.kind === 'stat') {
@@ -2666,7 +2744,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, id = b.dataset.id;
   switch (act) {
-    case 'tab': S.tab = b.dataset.tab; S.budgetEdit = false; render(); window.scrollTo(0, 0); break;
+    case 'tab': S.tab = b.dataset.tab; S.budgetEdit = false; S.bgtFrom = null; render(); window.scrollTo(0, 0); break;
     case 'month': S.month = addMonths(S.month, +b.dataset.k); render(); break;
     case 'this-month': S.month = ymOf(todayISO()); render(); break;
     case 'goto-month': S.month = b.dataset.ym; render(); if (S.sheet && S.sheet.kind === 'stat') renderSheet(); break;
@@ -2738,9 +2816,11 @@ document.addEventListener('click', e => {
       break;
     case 'toggle-monthly': {
       const c = catById(id); if (!c) break;
-      if (isMonthly(c)) delete c.freq; else c.freq = 'monthly';
+      const p = openPlan(), on = !isMonthly(catIn(c, p));
+      if (p) p.monthly = p.monthly.filter(x => x !== id).concat(on ? [id] : []);
+      else if (on) c.freq = 'monthly'; else delete c.freq;
       saveSettings(); render();
-      toast(isMonthly(c) ? `${c.name} is now a monthly bill.` : `${c.name} is back to daily.`);
+      toast(on ? `${c.name} is now a monthly bill.` : `${c.name} is back to daily.`);
       break;
     }
     case 'photo-off': {
@@ -2759,6 +2839,13 @@ document.addEventListener('click', e => {
       if (nb) nb.focus({ preventScroll: true });
       break;
     }
+    case 'plan-open': { S.bgtFrom = b.dataset.from; const y = window.scrollY; render(); window.scrollTo(0, y); break; }
+    case 'plan-new': openSheet({ kind: 'plan', from: null }); break;
+    case 'plan-edit': openSheet({ kind: 'plan', from: b.dataset.from }); break;
+    case 'plan-save': savePlan(); break;
+    case 'plan-del':
+      if (b.dataset.armed) removePlan(); else { b.dataset.armed = '1'; b.textContent = 'Tap again to remove'; }
+      break;
     case 'sp-new': openSheet({ kind: 'spcat' }); break;
     case 'sp-edit': openSheet({ kind: 'spcat', id }); break;
     case 'sc-save': saveSpCat(); break;
@@ -2793,7 +2880,9 @@ document.addEventListener('click', e => {
       if (n) { toast(`${catName(id)} is used by ${n} transaction${n === 1 ? '' : 's'}. Recategorise them first.`); break; }
       const c = catById(id);
       if (cats().filter(x => x.type === c.type).length <= 1) { toast('Keep at least one category of each type.'); break; }
-      st().categories = cats().filter(x => x.id !== id); saveSettings();
+      st().categories = cats().filter(x => x.id !== id);
+      plans().forEach(p => { delete p.budgets[id]; p.monthly = p.monthly.filter(x => x !== id); });
+      saveSettings();
       if (S.sheet && S.sheet.kind === 'spcat') { closeSheet(); toast(`${c.name} removed.`); } else renderSheet();
       render();
       break;
@@ -2860,7 +2949,7 @@ function onField(e, isChange) {
     if (!isChange) return;
     const kind = $('#f-kind'), cs = $('#f-cat'), trip = tripOn(el.value), sh = S.sheet;
     // A new entry follows the trip its date falls in, until you pick the type or category yourself.
-    if (!sh.id && !sh.kindTouched && kind.value === 'exp' && trip && !isMonthly(catById(cs.value))) { kind.value = 'sp'; sh.tripAuto = true; syncKind('sp'); cs.innerHTML = catOptionsFor('sp', trip.id, el.value); }
+    if (!sh.id && !sh.kindTouched && kind.value === 'exp' && trip && !billOn(cs.value, el.value)) { kind.value = 'sp'; sh.tripAuto = true; syncKind('sp'); cs.innerHTML = catOptionsFor('sp', trip.id, el.value); }
     else if (!sh.id && !sh.kindTouched && kind.value === 'sp' && sh.tripAuto && !trip) { kind.value = 'exp'; sh.tripAuto = false; cs.innerHTML = catOptionsFor('exp', firstCat('exp'), el.value); syncKind('exp'); }
     else if (kind.value === 'sp' || kind.value === 'ref') cs.innerHTML = catOptionsFor(kind.value, !sh.id && !sh.kindTouched && sh.tripAuto && trip ? trip.id : cs.value, el.value);
     return;
@@ -2879,15 +2968,16 @@ function onField(e, isChange) {
   if (el.dataset.set && isChange) {
     if (el.dataset.set === 'budget') {
       const c = catById(el.dataset.id); if (!c) return;
-      const v = parseAmt(el.value); c.budget = v > 0 ? round2(v) : null;
-      el.value = c.budget ? c.budget : '';
+      const v = parseAmt(el.value), n = v > 0 ? round2(v) : null, p = openPlan();
+      if (!p) c.budget = n; else if (n) p.budgets[c.id] = n; else delete p.budgets[c.id];
+      el.value = n || '';
       saveSettings();
-      const t = $('#bgt-total'); if (t) t.textContent = money(cats().filter(x => x.type === 'exp').reduce((s, x) => s + (x.budget > 0 ? x.budget : 0), 0), 0);
+      const t = $('#bgt-total'); if (t) t.textContent = money(cats().filter(x => x.type === 'exp').map(x => catIn(x, p)).reduce((s, x) => s + (x.budget > 0 ? x.budget : 0), 0), 0);
       const g = $('#s-tgt-v'); if (g) g.textContent = targetText();
       return;
     }
     if (el.dataset.set === 'expIncome') {
-      const v = parseAmt(el.value); st().expIncome = v > 0 ? round2(v) : null; el.value = v > 0 ? round2(v) : ''; saveSettings();
+      const v = parseAmt(el.value), p = openPlan(); (p || st())[p ? 'income' : 'expIncome'] = v > 0 ? round2(v) : null; el.value = v > 0 ? round2(v) : ''; saveSettings();
       const g = $('#s-tgt-v'); if (g) g.textContent = targetText();
       return;
     }

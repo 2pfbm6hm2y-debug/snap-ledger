@@ -81,6 +81,14 @@ paying back bit by bit, or all the claims covered by a lump sum from work. With 
 ticked, a payback clears the oldest claims first. The Cards tab shows what's still owed
 to you, and each claim shows how much of it has come back.
 
+## A new budget for a new year
+
+In the **Budget** tab, tap **+ New budget** and pick the month it starts, like January 2027. It begins
+as a copy of the budget before it, with its own category amounts, monthly bills and expected income,
+so you only change what's different. It applies until the next one starts. Earlier months keep the
+budget they had, so Stats, savings targets and the six-month charts still measure each month
+against its own budget. You can set one up ahead of time, and it takes over when its month comes.
+
 ## Monthly bills
 
 Bills that land once a month, like rent or utilities, can be marked **monthly** in the
