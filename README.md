@@ -102,8 +102,9 @@ spending. Projected savings count each one at its budget until it comes in highe
 In the **Budget** tab, **Weekly allowance** gives one category, usually food, an amount a day for
 weekdays and another for weekends, which can start on Friday or Saturday. Its monthly budget is then
 worked out from the calendar. Stats opens with what you can spend today and what's left this week.
-What you don't spend carries over until Sunday, going over comes out of the rest of the week, and
-Monday starts fresh. The cheer counts days in a row within that
+What you don't spend carries over until Sunday, and going over comes out of the rest of the week.
+If a week ends over, the excess is spread over the rest of the month, though a day never drops below
+half its amount. Weeks under and over cancel out, and each month starts fresh. The cheer counts days in a row within that
 day's allowance, and finished weeks in a row within the week's. Refunds and cashback lower the month's spending but don't add to a week. Your other categories
 keep their own monthly budgets. Each budget keeps its own allowance, so you
 can step it down from one month to the next.

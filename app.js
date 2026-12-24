@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.29.2';
+const APP_VERSION = '1.30.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -232,7 +232,7 @@ const targetText = () => { const p = openPlan(); return !incomeIn(p) ? 'Not set'
 const isMonthly = c => !!c && c.freq === 'monthly';
 /* A weekly allowance gives one category, usually food, an amount for weekdays and one for weekends. It's
    kept with each budget as allow: { cat, wd, we, from }, where from is the day the weekend starts (5 for
-   Friday, 6 for Saturday), so a new budget can change it. Weeks run Monday to Sunday and start fresh. */
+   Friday, 6 for Saturday), so a new budget can change it. Weeks run Monday to Sunday. */
 const allowRaw = p => (p ? p.allow : st() && st().allow) || {};
 const allowIn = p => { const a = allowRaw(p); return a.wd > 0 && a.we > 0 && catById(a.cat) ? a : null; };
 const allowOn = iso => allowIn(planOn(ymOf(iso)));
@@ -248,6 +248,22 @@ const staysOffTrip = (id, iso) => { const a = allowOn(iso); return billOn(id, is
 const dayShare = (c, iso) => { const a = allowOn(iso); return a && a.cat === c.id ? allowAmt(a, iso) : c.budget / daysIn(ymOf(iso)); };
 // A category's budget from one day of a month to another, both included.
 const shareFrom = (c, ym, d1, d2) => { let n = 0; for (let d = d1; d <= d2; d++) n += dayShare(c, ym + '-' + pad(d)); return round2(n); };
+// Going over in earlier weeks of a month is made up over the rest of that month: from the week a day is
+// in, each day left gets the same percentage less. Earlier weeks net out, so one under and one over
+// cancel, but being under overall doesn't raise later weeks. A day never drops below half its amount,
+// so it stays realistic, and what that leaves unmade comes out of the month's savings.
+function makeUp(iso) {
+  const a = allowOn(iso), ym = ymOf(iso), mon = addDays(iso, -((weekday(iso) + 6) % 7)), from = mon < ym + '-01' ? 1 : +mon.slice(8, 10);
+  if (!a || from === 1) return { debt: 0, f: 1, low: false };
+  return makeUpFrom(a, ym, from, monthTx(ym).reduce((n, t) => n + (t.type === 'exp' && t.cat === a.cat && +t.d.slice(8, 10) < from ? spendAmt(t) : 0), 0));
+}
+// The same from any day of the month, given what was spent before it.
+function makeUpFrom(a, ym, from, spent) {
+  let past = 0, rest = 0;
+  for (let d = 1; d <= daysIn(ym); d++) { const x = allowAmt(a, ym + '-' + pad(d)); if (d < from) past += x; else rest += x; }
+  const debt = Math.max(0, spent - past), f = rest > 0 ? 1 - debt / rest : 1;
+  return { debt: round2(debt), f: Math.max(ALLOW_FLOOR, f), low: f < ALLOW_FLOOR, rest };
+}
 // The week around a day. Days before the allowance began aren't part of it. Refunds and
 // cashback count toward the month but not the week, so they don't make one week look roomy. What's left at
 // the start of the day is shared over the days left in proportion to their amounts, so spending less
@@ -256,7 +272,7 @@ function weekInfo(iso) {
   const mon = addDays(iso, -((weekday(iso) + 6) % 7)), days = [];
   for (let k = 0; k < 7; k++) {
     const d = addDays(mon, k), a = allowOn(d);
-    if (a) days.push({ d, amt: allowAmt(a, d), sp: monthTx(ymOf(d)).reduce((n, t) => n + (t.type === 'exp' && t.d === d && t.cat === a.cat ? Math.max(0, spendAmt(t)) : 0), 0) });
+    if (a) days.push({ d, raw: allowAmt(a, d), amt: allowAmt(a, d) * makeUp(d).f, sp: monthTx(ymOf(d)).reduce((n, t) => n + (t.type === 'exp' && t.d === d && t.cat === a.cat ? Math.max(0, spendAmt(t)) : 0), 0) });
   }
   if (!days.length) return null;
   const sum = (f, v) => days.reduce((n, x) => n + (f(x.d) ? x[v] : 0), 0), day = days.find(x => x.d === iso);
@@ -264,7 +280,7 @@ function weekInfo(iso) {
   // What was left that morning. Entries already dated for later days count only from today on.
   const open = total - sum(d => d < iso || (d > iso && iso >= todayISO()), 'sp');
   return { total: round2(total), spent: round2(spent), left: round2(total - spent), base: day ? day.amt : 0, on: day ? round2(day.sp) : 0,
-    limit: day ? round2(Math.max(0, open * day.amt / rest)) : null, rest, ratio: rest > 0 ? Math.max(0, open / rest) : 0, days };
+    limit: day ? round2(Math.max(0, open * day.amt / rest)) : null, rest, ratio: rest > 0 ? Math.max(0, open / rest) : 0, days, over: makeUp(iso) };
 }
 // Finished weeks in a row within the allowance, and last week.
 function weekStreak() {
@@ -1001,6 +1017,7 @@ function weekHero(P) {
       ${bar(w.on, w.limit)}
       <div class="bar-sub"><span>${w.on > 0.004 ? `<span class="num">${money(w.on)}</span> spent so far` : 'Nothing spent yet'}</span>${left(w.on, w.limit)}</div>
       <p class="hero-note">For ${name}: <span class="num">${money(a.wd)}</span> a day ${allowDays(a)[0]}, <span class="num">${money(a.we)}</span> ${allowDays(a)[1]}.${
+        w.over.debt < 0.5 ? '' : ` You went <span class="num">${money(w.over.debt)}</span> over earlier this month, so it's <span class="num">${money(a.wd * w.over.f)}</span> and <span class="num">${money(a.we * w.over.f)}</span> for the rest of ${esc(monthName(P.ym))}${w.over.low ? ', the lowest it goes' : ' to make it up'}.`}${
         w.limit < 0.5 ? ` This week's allowance is used up. A new week starts on Monday.` : d >= 0.5 ? ' Today has more because you spent less earlier this week.' : d <= -0.5 ? ' Today has less to make up for spending more earlier this week.' : ''}</p>`;
   }
   if (w) h += `<div class="hero-month"><div class="hero-top"><span class="hero-k">This week</span><span class="hero-day">Until ${esc(dayLabel(end))}</span></div>
@@ -1272,10 +1289,20 @@ function projectMonth(ym) {
     spend += proj;
     b.forEach(c => { if (isMonthly(c)) spend += Math.max(c.budget, sp[c.id] || 0); });
     // keepGain: how much more you'd save by keeping to the allowance every day left, rather than the daily budget.
-    // With a weekly allowance, it's what the rest of this week gives back for spending more earlier in it.
+    // With a weekly allowance, it's what the rest of this week gives back for spending more earlier in
+    // it, and what the weeks after give back for this month so far.
     const w = A && weekInfo(today);
-    const keepGain = A ? (w ? w.days.filter(x => x.d >= today && ymOf(x.d) === ym).reduce((g, x) => { const lim = x.amt * Math.min(1, w.ratio); return g + (x.d === today ? Math.max(x.sp, x.amt) - Math.max(x.sp, lim) : x.amt - lim); }, 0) : 0)
-      : Math.max(0, proj - (beforeT + Math.max(onT, limit) + Math.max(laterT, limit * (n - 1))));
+    const keepGain = !A ? Math.max(0, proj - (beforeT + Math.max(onT, limit) + Math.max(laterT, limit * (n - 1)))) : (() => {
+      let gain = 0, spent = monthTx(ym).reduce((g, t) => g + (t.type === 'exp' && t.cat === A.cat && t.d < today ? spendAmt(t) : 0), 0), end = dNow;
+      w.days.forEach(x => {
+        if (x.d < today || ymOf(x.d) !== ym) return;
+        const lim = x.amt * Math.min(1, w.ratio), sp = x.d === today ? Math.max(x.sp, lim) : lim;
+        gain += (x.d === today ? Math.max(x.sp, x.raw) : x.raw) - sp; spent += sp; end = +x.d.slice(8, 10);
+      });
+      const m = end < days ? makeUpFrom(A, ym, end + 1, spent) : null;
+      return Math.max(0, gain + (m ? m.rest * (1 - m.f) : 0));
+    })();
+
     paced = { weekly: !!A, daily0: daily.reduce((n, c) => n + c.budget, 0) / days, above, overBills: b.filter(c => isMonthly(c) && (sp[c.id] || 0) > c.budget + 0.004), limit, keepGain };
   } else b.forEach(c => { spend += Math.max(c.budget, sp[c.id] || 0); });
   // Where the budgeted categories end up on their own, to compare with the month's budget.
@@ -1572,7 +1599,7 @@ function allowHint(p) {
 function allowSection(p) {
   const a = allowRaw(p), from = a.from === 6 ? 6 : 5, days = allowDays({ from });
   return `<section class="sec" id="allow"><div class="sec-h"><h2>Weekly allowance</h2></div>
-    <p class="muted" style="font-size:13px;margin:0 0 12px">For one category, usually food. Set an amount a day for weekdays and another for weekends. What you don't spend carries over until Sunday, going over comes out of the rest of the week, and Monday starts fresh. Your other categories keep their own monthly budgets.</p>
+    <p class="muted" style="font-size:13px;margin:0 0 12px">For one category, usually food. Set an amount a day for weekdays and another for weekends. What you don't spend carries over until Sunday, and going over comes out of the rest of the week. If a week ends over, the excess is made up over the rest of the month. Your other categories keep their own monthly budgets.</p>
     <div class="bgt-edit">
       <label for="al-cat">Category</label><select class="in" id="al-cat" data-set="allow">${cats().filter(c => c.type === 'exp').map(c => `<option value="${esc(c.id)}"${c.id === allowCat(p) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <label for="al-from">Weekend starts on</label><select class="in" id="al-from" data-set="allow"><option value="5"${from === 5 ? ' selected' : ''}>Friday</option><option value="6"${from === 6 ? ' selected' : ''}>Saturday</option></select>
