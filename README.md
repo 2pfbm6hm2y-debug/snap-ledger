@@ -97,27 +97,24 @@ against their own budget only and leaves them out of the daily pace, so they sta
 until they go over. If one comes in over budget, the difference comes out of what's left for daily
 spending. Projected savings count each one at its budget until it comes in higher.
 
-## A weekly allowance for weekdays and weekends
+## Different amounts for weekdays and weekends
 
-In the **Budget** tab, **Weekly allowance** gives one category, usually food, an amount a day for
-weekdays and another for weekends, which can start on Friday or Saturday. Its monthly budget is then
-worked out from the calendar. Stats opens with what you can spend today and what's left this week.
-What you don't spend carries over until Sunday, and going over comes out of the rest of the week.
-If a week ends over, the excess is spread over the rest of the month, though a day never drops below
-half its amount. Weeks under and over cancel out, and each month starts fresh. The cheer counts days in a row within that
-day's allowance, and finished weeks in a row within the week's. Refunds and cashback lower the month's spending but don't add to a week. Your other categories
-keep their own monthly budgets. Each budget keeps its own allowance, so you
-can step it down from one month to the next.
+In the **Budget** tab, **Weekdays and weekends** gives one category, usually food, an amount a day for
+weekdays and another for weekends, which can start on Friday or Saturday. Its monthly budget is worked
+out from the calendar, and the daily allowance in Stats follows each day's amount, together with your
+other daily categories. Each budget keeps its own amounts, so you can step them down from one month to
+the next.
 
 ## Taxis apart from buses and trains
 
 If taxis and public transport share a category, the **Budget** tab offers **Split out taxis**. It moves
 taxi and ride-hailing entries to a **Taxi** category in every month and shares each budget between the
 two the way you've been spending, so your totals stay the same. New rides then go to Taxi.
+Taxi stays out of the daily allowance and has its own monthly budget.
 
 ## Stats
 
-Without a weekly allowance, Stats opens with today's allowance for your daily categories and what they've spent so
+Stats opens with today's allowance for your daily categories and what they've spent so
 far, with a cheer when you've kept within it on recent days. The allowance is your daily
 budget, or less when you need to make up for spending above plan or a monthly bill over
 budget. It never drops below half your daily budget, and whatever that leaves unmade comes out
@@ -145,7 +142,7 @@ net savings, but not your budgets, daily allowance, gross savings or target.
 
 Add a trip in the **Budget** tab under Special Spending and give it dates. Payments dated
 within them, from email, screenshots or added by hand, go under the trip, except monthly bills
-and the category with a weekly allowance, so meals on a trip still use your allowance.
+and the category with weekday and weekend amounts, so meals on a trip still use your allowance.
 Bookings made earlier, like flights, you put under the trip yourself. A trip drops out of the
 pickers a month after it ends, but stays in Stats. Each trip shows what you've spent on it,
 your share only if friends are paying you back.
