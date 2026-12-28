@@ -153,6 +153,12 @@ this month, the year so far, and each trip or category with both. It compares th
 pace through your budget, says how far ahead or under you are, and from March estimates where the year
 will end. Entries dated later in the year count toward it. Tap any figure to see the entries behind
 it. **Plus … Special Spending** on the Ledger opens the month's, and you can switch to the year.
+Sort the entries by date or by amount.
+
+In Cards, Balances projects your net at the end of the month and at the end of the year. The year adds
+each later month's expected income less its budgets, and takes off the Special Spending still to come:
+what's left of the yearly budget, or more if your pace is heading past it. In December it shows the end of
+next year.
 
 ## Payments from email
 

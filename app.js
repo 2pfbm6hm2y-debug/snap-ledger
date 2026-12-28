@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.31.0';
+const APP_VERSION = '1.32.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1427,20 +1427,25 @@ function specialSheet(el, s) {
   const groups = spYear(y).groups.filter(g => !s.id || g.id === s.id).map(g => {
     const list = month ? inMonth(g.list, s.ym) : g.list, all = hasDates(g.c) ? allTx().filter(t => t.type === 'exp' && t.cat === g.id) : list;
     return { id: g.id, c: g.c, list, sum: spSum(list), whole: all.length > list.length ? spSum(all) : null };
-  }).filter(g => g.list.length).sort((a, b) => b.sum - a.sum);
+  }).filter(g => g.list.length);
+  // Newest or largest first, for the trips and categories as well as the entries in each. Entries come newest first.
+  const byAmt = S.spSort === 'amt';
+  if (byAmt) groups.forEach(g => { g.list = g.list.slice().sort((a, b) => spendAmt(b) - spendAmt(a)); });
+  groups.sort((a, b) => byAmt ? b.sum - a.sum : b.list[0].d.localeCompare(a.list[0].d));
   const total = groups.reduce((n, g) => n + g.sum, 0);
   const row = t => `<button class="tx" data-act="edit-tx" data-id="${esc(t.id)}" data-ym="${esc(ymOf(t.d))}"><span class="tx-cat">${esc(fmtDate(t.d))}</span>
     <span class="tx-main"><span class="tx-m">${esc(t.m || catName(t.cat))}</span><span class="tx-acc">${owedOf(t) ? `<span class="tx-ow">${esc(owerName(t.owed.by))} owe${t.owed.by === 'work' ? 's' : ''} ${money(owedOf(t))}</span> · ` : ''}${esc(accShort(t.acc))}</span></span>
     ${owedOf(t) ? owedAmt(t) : `<span class="tx-amt">${money(spendAmt(t))}</span>`}</button>`;
   const why = s.id ? '' : atLeast('plan') ? ' It comes out of net savings, not gross savings or your target.' : atLeast('budget') ? " It isn't part of your monthly budgets." : '';
-  const seg = s.ym ? `<div class="seg" role="group" aria-label="Show a month or the year" style="margin-bottom:12px">${[['month', monthName(s.ym)], ['year', y]].map(([v, l]) => `<button class="${(month ? 'month' : 'year') === v ? 'on' : ''}" data-act="sp-scope" data-scope="${v}" aria-pressed="${(month ? 'month' : 'year') === v}">${esc(l)}</button>`).join('')}</div>` : '';
+  const seg = s.ym ? `<div class="seg" role="group" aria-label="Show a month or the year">${[['month', monthName(s.ym)], ['year', y]].map(([v, l]) => `<button class="${(month ? 'month' : 'year') === v ? 'on' : ''}" data-act="sp-scope" data-scope="${v}" aria-pressed="${(month ? 'month' : 'year') === v}">${esc(l)}</button>`).join('')}</div>` : '';
+  const sort = `<div class="seg" role="group" aria-label="Sort by">${[['date', 'Date', 'Newest first'], ['amt', 'Amount', 'Largest first']].map(([v, l, a]) => `<button class="${byAmt === (v === 'amt') ? 'on' : ''}" data-act="sp-sort" data-by="${v}" aria-label="${a}" aria-pressed="${byAmt === (v === 'amt')}">${l} ↓</button>`).join('')}</div>`;
   // A year with several trips or categories opens as a list of totals. Tap one for its entries.
   const open = month || groups.length < 2;
-  el.innerHTML = `<div class="grab"></div><h2>${s.id ? esc(catName(s.id)) : SP_NAME}</h2>${seg}
+  el.innerHTML = `<div class="grab"></div><h2>${s.id ? esc(catName(s.id)) : SP_NAME}</h2><div class="sp-ctl">${seg}${groups.length ? sort : ''}</div>
     <p class="muted" style="margin-top:0">${groups.length ? `<span class="num">${money(total, 0)}</span> in ${esc(name)}.${why}` : `Nothing in ${esc(name)}.`}</p>
     ${groups.map(g => {
       const sub = [tripRange(g.c), g.whole !== null ? `${money(g.whole, 0)} for the whole trip` : ''].filter(Boolean).join(' · ');
-      return `<details class="day sp-day"${open ? ' open' : ''}><summary class="day-h"><span>${esc(catName(g.id))}</span><span class="sp-sum"><span class="num">${money(g.sum, 0)}</span>${CHEV}</span></summary>${sub ? `<p class="sp-sub">${esc(sub)}</p>` : ''}${g.list.map(row).join('')}</details>`;
+      return `<details class="day sp-day" data-id="${esc(g.id)}"${(s.open ? s.open.includes(g.id) : open) ? ' open' : ''}><summary class="day-h"><span>${esc(catName(g.id))}</span><span class="sp-sum"><span class="num">${money(g.sum, 0)}</span>${CHEV}</span></summary>${sub ? `<p class="sp-sub">${esc(sub)}</p>` : ''}${g.list.map(row).join('')}</details>`;
     }).join('')}
     <div class="sheet-actions" style="margin-top:12px"><button class="btn wide" data-act="close-sheet">Close</button></div>`;
 }
@@ -1653,6 +1658,25 @@ function monthEndNet(net) {
   const incLeft = Math.max(0, p.inc - inc), spLeft = Math.max(0, p.sp - sp);
   return { ym, end: round2(net + incLeft - spLeft), incLeft, spLeft, paced: !!p.paced };
 }
+// Net at the end of the year: the month's projected end, then every later month's expected income less its
+// budgets, less the Special Spending still to come. That is what's left of the yearly budget, or more if
+// your pace so far runs past it. In December the month's end is already the year's, so it looks at the
+// next year. Null without expected income, as it would only ever fall.
+function yearEndNet(E) {
+  const today = todayISO(), y = E.ym.slice(5) === '12' ? String(+E.ym.slice(0, 4) + 1) : E.ym.slice(0, 4);
+  if (!(incomeOn(y + '-12') > 0)) return null;
+  // What today's net or the month's end already counts: anything paid by today, or dated this month.
+  const counted = t => ymOf(t.d) <= E.ym || moneyDay(t) <= today;
+  let end = E.end;
+  for (let m = addMonths(E.ym, 1); m <= y + '-12'; m = addMonths(m, 1)) {
+    const p = projectMonth(m);
+    end += p.inc - (p.sp - p.special);
+    monthTx(m).filter(counted).forEach(t => { if (t.type === 'inc') end -= t.amt; else if (t.type === 'exp' && !isOutside(t.cat)) end += spendAmt(t); });
+  }
+  const Y = spYear(y), X = spPace(y, Y.total, Y.later), all = [].concat(...Y.groups.map(g => g.list));
+  const special = Math.max(0, Math.max(X.budget, X.rate || 0, Y.total) - spSum(all.filter(counted)));
+  return { y, end: round2(end - special), special: round2(special) };
+}
 /* ---------- net by day ----------
    Net at the end of each day, worked out the same way as Net in Balances: what's in your accounts, less
    what's owed on cards, plus what work and friends owe you. Each day counts from the latest balance
@@ -1779,9 +1803,9 @@ function vCards() {
         <button class="net nw-tog" data-act="nw-toggle" aria-expanded="${!!S.nwOpen}"><span>Net${S.nwOpen ? ICON.up : ICON.down}</span><span class="num${net < 0 ? ' t-bad' : ''}">${money(net)}</span></button>
         ${S.nwOpen ? `<div class="nw-box">${netChart()}</div>` : ''}
         ${(() => {
-          const E = monthEndNet(net), untracked = accts().some(a => !bals[a.id] && monthTx(E.ym).some(t => t.acc === a.id || t.to === a.id));
-          return `<div class="proj"><span>End of ${esc(monthName(E.ym))}, projected</span><span class="num${E.end < 0 ? ' t-bad' : ''}">${money(E.end, 0)}</span></div>
-            <p class="proj-note">Net now, plus <span class="num">${money(E.incLeft, 0)}</span> of income still to come, less <span class="num">${money(E.spLeft, 0)}</span> of spending still to come ${E.paced ? 'if you spend your daily budget each day from today' : 'if every budget is used up'}.${untracked ? ' Cards and accounts without a balance aren\'t in Net, so this is a rough guide until they all have one.' : ''}</p>`;
+          const E = monthEndNet(net), YE = yearEndNet(E), untracked = accts().some(a => !bals[a.id] && monthTx(E.ym).some(t => t.acc === a.id || t.to === a.id));
+          return `<div class="proj"><span>End of ${esc(monthName(E.ym))}, projected</span><span class="num${E.end < 0 ? ' t-bad' : ''}">${money(E.end, 0)}</span></div>${YE ? `<div class="proj yr"><span>End of ${YE.y}, projected</span><span class="num${YE.end < 0 ? ' t-bad' : ''}">${money(YE.end, 0)}</span></div>` : ''}
+            <p class="proj-note">Net now, plus <span class="num">${money(E.incLeft, 0)}</span> of income still to come, less <span class="num">${money(E.spLeft, 0)}</span> of spending still to come ${E.paced ? 'if you spend your daily budget each day from today' : 'if every budget is used up'}.${YE && YE.special > 0.5 ? ` ${YE.y} also allows for <span class="num">${money(YE.special, 0)}</span> more Special Spending.` : ''}${untracked ? ' Cards and accounts without a balance aren\'t in Net, so this is a rough guide until they all have one.' : ''}</p>`;
         })()}
       </div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">From the figures you entered from your bank apps, plus everything since. When you check your bank app, confirm or update each card below.</p></section>`;
@@ -3039,7 +3063,8 @@ document.addEventListener('click', e => {
     case 'sc-save': saveSpCat(); break;
     case 'goto-savings': { const el = document.getElementById('savings'); if (el) { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); } break; }
     case 'sp-sheet': openSheet({ kind: 'special', y: b.dataset.y, ym: b.dataset.ym, scope: b.dataset.scope, id: b.dataset.id }); break;
-    case 'sp-scope': S.sheet.scope = b.dataset.scope; renderSheet(); break;
+    case 'sp-scope': S.sheet.scope = b.dataset.scope; delete S.sheet.open; renderSheet(); break;
+    case 'sp-sort': S.sheet.open = [...document.querySelectorAll('#sheet .sp-day[open]')].map(x => x.dataset.id); S.spSort = b.dataset.by; renderSheet(); break;
     case 'sp-budget': { S.tab = 'budget'; render(); const f = document.getElementById('spb-' + b.dataset.y); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); } break; }
     case 'budget-edit': S.budgetEdit = true; render(); break;
     case 'budget-cancel': S.budgetEdit = false; render(); break;
