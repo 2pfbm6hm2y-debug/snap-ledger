@@ -3305,16 +3305,16 @@ document.addEventListener('paste', e => {
 /* ---------- boot ---------- */
 /* The level on Stats: how much of today's allowance is left. It settles after each change. */
 {
-const W=354,H=250,still=matchMedia('(prefers-reduced-motion:reduce)');
+const W=354,H=148,still=matchMedia('(prefers-reduced-motion:reduce)');
 let y=0,v=0,amp=0,ph=0,to=0,raf=0;
 const draw=()=>{const a=document.getElementById('lvA');if(!a)return false;const t=H-y;let p=`M0 ${H}V${t.toFixed(1)}`;
   for(let x=0;x<=W+8;x+=8)p+=`L${x} ${(t+Math.sin(x/38+ph)*amp+Math.sin(x/21-ph*1.4)*amp*.4).toFixed(1)}`;p+=`V${H}Z`;a.setAttribute('d',p);document.getElementById('lvB').setAttribute('d',p);return true};
-const tick=()=>{raf=0;v=(v+(to-y)*.045)*.86;y+=v;amp=Math.min(15,Math.max(amp*.965,Math.abs(v)*1.5));ph+=.13;const end=Math.abs(to-y)<.2&&Math.abs(v)<.05&&amp<.35;if(end){y=to;amp=0}if(draw()&&!end)raf=requestAnimationFrame(tick)};
+const tick=()=>{raf=0;v=(v+(to-y)*.045)*.86;y+=v;amp=Math.min(9,Math.max(amp*.965,Math.abs(v)*1.5));ph+=.13;const end=Math.abs(to-y)<.2&&Math.abs(v)<.05&&amp<.35;if(end){y=to;amp=0}if(draw()&&!end)raf=requestAnimationFrame(tick)};
 const go=()=>{if(still.matches){y=to;amp=0;draw()}else if(!raf)raf=requestAnimationFrame(tick)};
-const texts=(f,o)=>`<g fill="${f}"><text x="18" y="34" font-size="16" font-weight="600">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="34" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-58}" font-size="96" font-weight="600" letter-spacing="-6"><tspan font-size="36" letter-spacing="-1.5" dy="-35">${o.cur}</tspan><tspan dy="35" dx="4">${o.big}</tspan></text><text x="18" y="${H-22}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-22}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
+const texts=(f,o)=>`<g fill="${f}"><text x="18" y="33" font-size="16" font-weight="600">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="33" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-46}" font-size="62" font-weight="600" letter-spacing="-3.5"><tspan font-size="26" letter-spacing="-1" dy="-20">${o.cur}</tspan><tspan dy="20" dx="3">${o.big}</tspan></text><text x="18" y="${H-18}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-18}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
 window.levelHtml=o=>{to=H*Math.max(0,Math.min(1,o.left));queueMicrotask(()=>{draw();go()});
 return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}, ${o.spent}"><svg viewBox="0 0 ${W} ${H}" font-family="Plus Jakarta Sans,system-ui,sans-serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--level-2)"/><stop offset="1" style="stop-color:var(--level)"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--ink)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('var(--on-level)',o)}</g></svg></div>`};
-document.addEventListener('click',e=>{if(e.target.closest('#liq')){v+=to>40?-8:5;amp=11;go()}});
+document.addEventListener('click',e=>{if(e.target.closest('#liq')){v+=to>24?-5:3;amp=7;go()}});
 }
 /* ---------- category icons ----------
    Drawn for the built-in categories. Ones you add get an icon from their name where it's clear, else a tag. */
