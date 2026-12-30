@@ -88,7 +88,8 @@ a card's first balance, its figure is worked back from that balance and the entr
 ## Adding an entry
 
 Tap **+** and type the merchant, or pick one you use often. Tap Next on the keyboard to move to the amount, which has its
-own keypad with ÷ × − + for quick sums like `12.50+8.20`. Multiply and divide are done first, so `10+5×2` is 20. Then tap
+own keypad with ÷ × − + for quick sums like `12.50+8.20`. Multiply and divide are done first, so `10+5×2` is 20. The total
+shows at the end of the box. Tap it to put it in the sum's place and carry on from there, so `10+5`, **= 15**, `×2` is 30. Then tap
 a category and a card. Your most used categories come first. A line under the amount shows what the entry leaves you for
 today. **Split it or get paid back** records someone else's share.
 
@@ -171,15 +172,17 @@ the row says so, because they'd change the figures.
   you've overspent the most, counted over the months in a row it went over, and whether that's from more buys
   or pricier ones than usual. It also shows a budget you haven't needed in the last six months. **Lower it** opens a budget
   for next month with that amount filled in, and nothing changes until you save it. The second page is
-  the year: what it's heading to save if the months left go to plan, how much that changed from the month
-  before, and what changed it, from everyday spending, Special Spending and income. Special Spending is held
-  against that month's even share of its yearly budget.
+  the year: what it's heading to save if the months left go to budget, how much that changed from the month
+  before, and what changed it, from everyday spending, Special Spending and income. Special Spending counts
+  as its whole yearly budget, like a monthly bill, so it only changes the projection once you go over.
 - **The year** waits through January and February. It goes from your target to what you saved, through Special
   Spending against an even pace, to where next year is heading, and ends with a picture you can save. The amounts on it can be hidden.
 
 In the month's second page and the year, the target is planned income less every budget, including
 Special Spending's yearly budget. The solid or hollow stamp beside a past month on Stats shows whether you hit
-that month's target. Tap it to see its wrap again. For a past year's, look under **Savings by month and year**.
+that month's target. Tap it to see its wrap again. Once you've seen last week's, a stamp beside **This month** opens
+it again, and every other week's is under that month's days, in **Day by day and last six months**. For a past
+year's, look under **Savings by month and year**.
 
 A week needs daily budgets. A month and a year need income too, and a year at least three months of it.
 
