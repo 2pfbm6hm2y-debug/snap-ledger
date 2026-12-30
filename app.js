@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2899,7 +2899,7 @@ const BUNNY_SVG = `<svg class="bunny" viewBox="0 0 120 140" width="104" height="
 </svg>`;
 // Confetti pieces for a burst, flying mostly up and outwards, starting after `at` ms.
 function confettiBits(at, n) {
-  const colors = ['var(--accent)', '#FF8FAB', '#F2C14E', '#52C48E', '#9B8CFF', '#FF9F5A'], shapes = ['dot', 'bar', 'star'];
+  const colors = ['#2F6B57', '#A9C4B6', '#A98548', '#D8C49A', '#7C8781'], shapes = ['dot', 'bar', 'star'];
   let bits = '';
   for (let i = 0; i < n; i++) {
     const a = (-172 + i * (164 / (n - 1)) + (Math.random() * 10 - 5)) * Math.PI / 180, d = 58 + Math.random() * 44;
@@ -2923,7 +2923,7 @@ function celebrate(info, fallback) {
 // The bunny leaps from the bottom of the screen and out the top in under a second, leaving a few
 // sparkles where it passed. The pill says what was added.
 function bunnySweep(label, fallback) {
-  const colors = ['#F2C14E', '#FF8FAB', 'var(--accent)', '#52C48E', '#9B8CFF', '#FF9F5A', '#F2C14E'];
+  const colors = ['#2F6B57', '#A9C4B6', '#A98548', '#D8C49A', '#7C8781'];
   // [height on screen, sideways offset, when the bunny passes (ms)]
   const stars = [[86, -34, 260], [76, 38, 320], [64, -26, 370], [52, 32, 420], [40, -36, 470], [28, 26, 520], [16, -22, 575]]
     .map(([y, x, t], i) => `<i class="sw-star" style="top:${y}%;margin-left:${x}px;animation-delay:${t}ms;--c:${colors[i]}"></i>`).join('');
@@ -2949,7 +2949,7 @@ function bunnyHop(label, fallback) {
 // fades up. Closes by itself, or on any tap.
 const OK_BUNNY = 'img/bunny.webp';
 function splashBits(at) {
-  const colors = ['#5BC0F8', '#2F9BE8', '#8FD6FF', '#1E7FD0', '#B4E7FF'];
+  const colors = ['#7FB09B', '#2F6B57', '#A9C4B6', '#A98548', '#D8C49A'];
   let bits = '';
   for (let i = 0; i < 12; i++) {
     const a = (-165 + i * (150 / 11) + (Math.random() * 10 - 5)) * Math.PI / 180, d = 52 + Math.random() * 40, z = 4 + Math.round(Math.random() * 5);
@@ -2959,7 +2959,7 @@ function splashBits(at) {
 }
 // Confetti bursting out all round from the middle of the ring.
 function burstBits(at) {
-  const colors = ['#F2C14E', '#FF8FAB', 'var(--accent)', '#52C48E', '#9B8CFF', '#FF9F5A'];
+  const colors = ['#2F6B57', '#A9C4B6', '#A98548', '#D8C49A', '#7C8781'];
   let bits = '';
   for (let i = 0; i < 18; i++) {
     const a = (i * 20 + Math.random() * 12) * Math.PI / 180, d = 112 + Math.random() * 34, z = 5 + Math.round(Math.random() * 4);
@@ -3332,9 +3332,9 @@ const draw=()=>{const a=document.getElementById('lvA');if(!a)return false;const 
   for(let x=0;x<=W+8;x+=8)p+=`L${x} ${(t+Math.sin(x/38+ph)*amp+Math.sin(x/21-ph*1.4)*amp*.4).toFixed(1)}`;p+=`V${H}Z`;a.setAttribute('d',p);document.getElementById('lvB').setAttribute('d',p);return true};
 const tick=()=>{raf=0;v=(v+(to-y)*.045)*.86;y+=v;amp=Math.min(15,Math.max(amp*.965,Math.abs(v)*1.5));ph+=.13;const end=Math.abs(to-y)<.2&&Math.abs(v)<.05&&amp<.35;if(end){y=to;amp=0}if(draw()&&!end)raf=requestAnimationFrame(tick)};
 const go=()=>{if(still.matches){y=to;amp=0;draw()}else if(!raf)raf=requestAnimationFrame(tick)};
-const texts=(f,o)=>`<g fill="${f}"><text x="18" y="34" font-size="16" font-weight="600">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="34" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-58}" font-size="96" font-weight="600" letter-spacing="-6"><tspan font-size="36" letter-spacing="-1.5" dy="-35">${o.cur}</tspan><tspan dy="35" dx="4">${o.big}</tspan></text><text x="18" y="${H-22}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-22}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
+const texts=(f,o)=>`<g fill="${f}"><text x="18" y="34" font-size="16" font-weight="600">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="34" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-58}" font-family="Newsreader,Georgia,serif" font-size="104" font-weight="400" letter-spacing="-3"><tspan font-size="38" letter-spacing="-.5" dy="-37">${o.cur}</tspan><tspan dy="37" dx="5">${o.big}</tspan></text><text x="18" y="${H-22}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-22}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
 window.levelHtml=o=>{to=H*Math.max(0,Math.min(1,o.left));queueMicrotask(()=>{draw();go()});
-return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}, ${o.spent}"><svg viewBox="0 0 ${W} ${H}" font-family="Plus Jakarta Sans,system-ui,sans-serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#A9B4FA"/><stop offset=".35" stop-color="#C3A6F3"/><stop offset=".68" stop-color="#EFA0CC"/><stop offset="1" stop-color="#F9BE95"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--ink)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('#15131F',o)}</g></svg></div>`};
+return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}, ${o.spent}"><svg viewBox="0 0 ${W} ${H}" font-family="Instrument Sans,system-ui,sans-serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--level-2)"/><stop offset="1" style="stop-color:var(--level)"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--ink)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('var(--on-level)',o)}</g></svg></div>`};
 document.addEventListener('click',e=>{if(e.target.closest('#liq')){v+=to>40?-8:5;amp=11;go()}});
 }
 /* ---------- category icons ----------
