@@ -1242,6 +1242,16 @@ function projectAtStart(iso) {
   Object.keys(sp).forEach(id => { if (!b.some(c => c.id === id) && !isOutside(id)) spend += sp[id]; });
   return Math.max(inc, exp) - spend;
 }
+// What sets that projection apart from the month's target, in parts that add up to the gap: daily budgets, monthly
+// ones (by), spending without a budget and income. A monthly budget only counts once it's over. When the month is
+// done (end), what's left of it counts too, so the parts add up to what was really saved.
+function projParts(ym, iso) {
+  const end = ymOf(iso) !== ym, b = budgetCats(ym), sp = {}, exp = incomeOn(ym), by = {}, n = daysIn(ym); let inc = 0, daily = 0, none = 0;
+  monthTx(ym).forEach(t => { if (!end && t.d >= iso) return; if (t.type === 'inc') inc += t.amt; else if (t.type === 'exp') sp[t.cat] = (sp[t.cat] || 0) + spendAmt(t); });
+  b.forEach(c => { const v = sp[c.id] || 0; if (!isMonthly(c)) daily += c.budget - v - (end ? 0 : shareFrom(c, ym, +iso.slice(8, 10), n)); else by[c.id] = end ? c.budget - v : Math.min(0, c.budget - v); });
+  Object.keys(sp).forEach(id => { if (!b.some(c => c.id === id) && !isOutside(id)) none -= sp[id]; });
+  return { daily, by, monthly: Object.values(by).reduce((q, v) => q + v, 0), none, inc: end ? inc - exp : Math.max(0, inc - exp) };
+}
 // What yesterday did to this month's projection: the start of today against the start of yesterday,
 // so today's spending doesn't blur it. For daily categories that's the daily budget less what they
 // spent yesterday, plus any bill that went over budget or income that came in yesterday.
@@ -3594,6 +3604,11 @@ function wrGlide(y) {
 const yearDays = y => Array.from({ length: 12 }, (_, i) => daysIn(y + '-' + pad(i + 1))).reduce((n, d) => n + d, 0);
 const wrDone = '<div class="wr-two one"><button class="btn primary" data-wr="done">Done</button></div>';
 const wrNum = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'], wrSign = v => (v < 0 ? '−' : '+') + wrM(Math.abs(v)), wrAnd = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+// Amounts rounded to whole ones that still add up to the rounded total. The largest after the first takes the difference.
+function wrWhole(vs, total) {
+  const o = vs.map(v => Math.round(v)), d = Math.round(total) - o.reduce((n, v) => n + v, 0); if (!d) return o;
+  let k = o.length - 1; for (let i = 1; i < o.length; i++) if (Math.abs(vs[i]) > Math.abs(vs[k])) k = i; o[k] += d; return o;
+}
 /* week, on two pages: over or under, which days, what changed and what's left until Sunday. Then the month so far
    against a usual month and the budget, and what the week did to its projected savings. */
 function wrWeek(mon) {
@@ -3605,8 +3620,9 @@ function wrWeek(mon) {
   // Days next to each other with the same budget share one line and one label, so weekdays and weekends
   // each show their own allowance. Small day-to-day changes from what was spent earlier are averaged out.
   const runs = []; days.forEach((d, i) => { const r = runs[runs.length - 1]; if (r && Math.abs(d.base - r.base) <= r.base * .04) r.n++, r.sum += d.lim; else runs.push({ i, n: 1, base: d.base, sum: d.lim }); });
-  const al = i => { const r = runs.filter(r => r.i <= i).pop(), m = r.sum / r.n; return ((Math.abs(days[i].lim - m) < m * .12 ? m : days[i].lim) / max * 100).toFixed(1); };
-  const chart = `<div class="wr-days">${days.map((d, i) => { const o = d.d > 0.5; return `<div style="--i:${i}"><span class="col"><i class="al" style="bottom:${al(i)}%"></i><span class="st" style="height:${(d.sp / max * 100).toFixed(1)}%">${o ? `<b class="num">+${Math.round(d.d)}</b><i class="ov" style="flex:${d.d}"></i>` : ''}<i style="flex:${Math.max(.01, o ? d.lim : d.sp)}"></i></span></span><small>${wrWd[weekday(d.iso)].slice(0, 3)}</small></div>`; }).join('')}</div><div class="wr-runs">${runs.map(r => `<span style="grid-column:span ${r.n}">${wrM(r.sum / r.n)}${r.n > 1 ? ' a day' : ''}${runs.length > 1 ? '' : ' allowance'}</span>`).join('')}</div>`;
+  // A day keeps its own line where the average would put it on the wrong side.
+  const al = i => { const r = runs.filter(r => r.i <= i).pop(), m = r.sum / r.n, d = days[i]; return Math.abs(d.lim - m) < m * .12 && (d.d > 0.5) === (d.sp - m > 0.5) ? m : d.lim; };
+  const chart = `<div class="wr-days">${days.map((d, i) => { const o = d.d > 0.5; return `<div style="--i:${i}"><span class="col"><i class="al" style="bottom:${(al(i) / max * 100).toFixed(1)}%"></i><span class="st${o ? ' ov' : ''}" style="height:${(d.sp / max * 100).toFixed(1)}%">${o ? `<b class="num">+${Math.round(d.d)}</b>` : ''}</span></span><small>${wrWd[weekday(d.iso)].slice(0, 3)}</small></div>`; }).join('')}</div><div class="wr-runs">${runs.map(r => `<span style="grid-column:span ${r.n}">${wrM(r.sum / r.n)}${r.n > 1 ? ' a day' : ''}${runs.length > 1 ? '' : ' allowance'}</span>`).join('')}</div>`;
   // what changed the most from the week before
   const now = wrCats(wk[0], wk[6]), was = wrCats(addDays(wk[0], -7), addDays(wk[0], -1)), tot = wrSum(now) - wrSum(was), mv = wrSum(was) < 1 ? null : [...new Set(Object.keys(now).concat(Object.keys(was)))].map(id => ({ id, d: (now[id] || 0) - (was[id] || 0) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
   // what the week did to the month's projected savings
@@ -3615,12 +3631,17 @@ function wrWeek(mon) {
   const N = latest && wrAhead(addDays(wk[6], 1), today);
   const p1 = wrTop(`${wrDay(wk[0])} to ${wrDay(wk[6])}`, Math.abs(left), under ? 'under' : 'over', say, { cls: under ? 'good' : 'bad', ms: 2100, from: under ? lim : 0 }) + chart + wrRows([
     mv && Math.abs(mv.d) >= 1 && [`${esc(catName(mv.id))} ${mv.d > 0 ? 'rose' : 'fell'} the most`, Math.abs(tot) < 1 ? 'The week cost the same as the one before' : `The week cost ${wrM(Math.abs(tot))} ${tot > 0 ? 'more' : 'less'} than the one before`, wrSign(mv.d)],
-    N && ['Your week ahead', `${wrM(N.left)} left until Sunday`, N.days.map(([v, l]) => `<span class="wr-pr">${wrM(v)}<small class="wr-mv">${l}</small></span>`).join('')]]);
+    N && ['Your week ahead', `${wrM(N.left)} left until Sunday${N.next ? `. ${esc(monthName(ymOf(N.next)))}’s budget starts ${wrWd[weekday(N.next)]}` : ''}`, N.days.map(([v, l]) => `<span class="wr-pr">${wrM(v)}<small class="wr-mv">${l}</small></span>`).join('')]]);
   // The month so far, by the end of that week. A week over two months goes with the one most of it was in.
   const last = ym + '-' + pad(daysIn(ym)), end = wk[6] < last ? wk[6] : last, G = wrSoFar(ym, +end.slice(8, 10)), gone = last < today, word = (d, a, b) => Math.abs(d) < 1 ? null : `<b class="${d > 0 ? 't-bad' : 't-good'}">${wrM(Math.abs(d))} ${d > 0 ? a : b}</b>`;
   const dU = G.usual && G.at - G.usual[G.day], dB = G.at - G.plan[G.day], nth = end.slice(8, 10).replace(/^0/, ''), by = gone && end === last ? '' : ` by the ${nth}${/1\d$/.test(nth) ? 'th' : ['th', 'st', 'nd', 'rd'][nth % 10] || 'th'}`;
-  const p2 = wrTop(`Daily spending, ${esc(monthName(ym))}${gone && end === last ? '' : ' so far'}`, G.at, 'spent', `${G.usual ? `${word(dU, 'more', 'less') || 'The same'} ${Math.abs(dU) < 1 ? 'as' : 'than'} you usually have${by}, and ` : ''}${word(dB, 'over', 'under') || 'right on'} ${Math.abs(dB) < 1 ? '' : 'your '}budget${by && !G.usual ? by : gone ? '' : ' so far'}.`, { ms: 1500 }) + wrPathChart(G, { aria: `Everyday spending in ${esc(monthName(ym))} so far, against your usual month and your budget`, us: 'Usual', x: [1, 8, 15, 22, 29].filter(d => d <= G.n).map(d => [d, d]) }) + wrRows([
-    atLeast('plan') && incomeOn(ym) > 0 && [`${esc(monthName(ym))} savings${gone && end === last ? '' : ', projected'}`, !tgt ? 'If the rest of the month goes to budget' : Math.abs(z - tgt) < 1 ? 'Right on target' : `${wrM(Math.abs(z - tgt))} ${z > tgt ? 'above' : 'below'} your ${wrM(tgt)} target`, wrM(z) + (Math.abs(dz) < 1 ? wrMv('', 'No change') : wrMv(dz > 0 ? 'good' : 'bad', `${dz > 0 ? 'Up' : 'Down'} ${wrM(Math.abs(dz))}`, dz > 0))]]) + wrDone;
+  // What the week, and the month so far, did to those savings: daily spending, monthly budgets already over, and so on.
+  const whole = gone && end === last, P = projParts(ym, addDays(wk[6], 1)), Q = projParts(ym, wk[0] < ym + '-01' ? ym + '-01' : wk[0]), some = k => Math.abs(P[k]) >= 1 || Math.abs(P[k] - Q[k]) >= 1;
+  const mo = Object.entries(P.by).filter(([, v]) => v <= -1).sort((x, y) => x[1] - y[1]), spare = Object.values(P.by).reduce((q, v) => q + Math.max(0, v), 0), ks = ['daily', Object.keys(P.by).length && 'monthly', some('none') && 'none', some('inc') && 'inc'].filter(Boolean);
+  const moSay = [mo.length && `${wrAnd(mo.slice(0, 2).map(([id, v]) => `${esc(catName(id))} ${wrM(-v)}`).concat(mo.length > 2 ? `${mo.length - 2} more` : []))} over`, spare >= 1 && `${wrM(spare)} left unspent`].filter(Boolean).join(', ') || 'None over budget so far';
+  const inW = wrWhole(ks.map(k => P[k] - Q[k]), dz), inM = wrWhole(ks.map(k => P[k]), z - tgt), cell = v => `<td class="num${v < 0 ? ' t-bad' : v > 0 ? ' t-good' : ''}">${v ? wrSign(v) : wrM(0)}</td>`, name = { daily: 'Daily spending', monthly: 'Monthly budgets', none: 'Without a budget', inc: 'Income' };
+  const bridge = () => `<div class="wr-why"><span>${whole ? `${esc(monthName(ym))} savings` : 'Projected savings'}<small>${Math.abs(z - tgt) < 1 ? 'Right on target' : `${wrM(Math.abs(z - tgt))} ${z > tgt ? 'above' : 'below'} your ${wrM(tgt)} target`}</small></span><b class="num">${wrM(z)}</b></div><table class="wr-br"><thead><tr><td></td><th scope="col">Week</th><th scope="col">Month${whole ? '' : ' so far'}</th></tr></thead><tbody>${ks.map((k, i) => `<tr><th scope="row">${name[k]}</th>${cell(inW[i])}${cell(inM[i])}</tr>${k === 'monthly' ? `<tr class="nt"><td colspan="3">${moSay}</td></tr>` : ''}`).join('')}</tbody><tfoot><tr><th scope="row">Effect on savings</th>${cell(Math.round(dz))}${cell(Math.round(z - tgt))}</tr></tfoot></table>`;
+  const p2 = wrTop(`Daily spending, ${esc(monthName(ym))}${gone && end === last ? '' : ' so far'}`, G.at, 'spent', `${G.usual ? `${word(dU, 'more', 'less') || 'The same'} ${Math.abs(dU) < 1 ? 'as' : 'than'} you usually have${by}, and ` : ''}${word(dB, 'over', 'under') || 'right on'} ${Math.abs(dB) < 1 ? '' : 'your '}budget${by && !G.usual ? by : gone ? '' : ' so far'}.`, { ms: 1500 }) + wrPathChart(G, { aria: `Everyday spending in ${esc(monthName(ym))} so far, against your usual month and your budget`, us: 'Usual', less: tgt ? 590 : 500, min: tgt ? 132 : 190, x: [1, 8, 15, 22, 29].filter(d => d <= G.n).map(d => [d, d]) }) + (!atLeast('plan') || !(incomeOn(ym) > 0) ? '' : tgt ? bridge() : wrRows([[`${esc(monthName(ym))} savings${whole ? '' : ', projected'}`, 'If the rest of the month goes to budget', wrM(z) + (Math.abs(dz) < 1 ? wrMv('', 'No change') : wrMv(dz > 0 ? 'good' : 'bad', `${dz > 0 ? 'Up' : 'Down'} ${wrM(Math.abs(dz))} in the week`, dz > 0))]])) + wrDone;
   wrStory('week', 'Your week', [['ink', p1], ['ink', p2]], wk[0]);
 }
 // Everyday spending added up day by day, for the categories in the daily allowance: this month up to a day,
@@ -3646,8 +3667,10 @@ function wrGap(a, b, n, pt, hi, lo) {
 // A path as a line: you so far, against the plan (dotted) and what's usual (grey). For spending the gap is green while
 // you're below; with o.good it's green while you're above. Without a usual, ext carries your line on to where it's heading.
 // o: aria, to (the dotted line's name), us (the grey line's name), x (labels as [step, text]), less (height the rest needs)
+// The height the phone keeps for its status bar and home bar.
+function safeH() { const e = document.createElement('div'); e.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)'; document.body.append(e); const h = e.offsetHeight; e.remove(); return h; }
 function wrPathChart(G, o) {
-  const W = 346, H = Math.max(o.min || 190, Math.min(360, innerHeight - (o.less || 500))), L = 2, R = G.plan[G.n] >= 9999.5 ? 272 : 280, T = 16, B = H - 30, e2 = G.usual ? G.usual[G.n] : G.ext || null, end = [e2, G.plan[G.n]].filter(v => v !== null), top = Math.max(1, ...G.you, ...end), low = Math.min(0, ...G.you, ...G.plan), up1 = o.good ? 'dn' : 'up', dn1 = o.good ? 'up' : 'dn', X = d => L + (R - L) * d / G.n, Y = v => B - (v - low) / (top - low) * (B - T), pt = (d, v) => `${X(d).toFixed(1)} ${Y(v).toFixed(1)}`, path = a => 'M' + a.map((v, d) => pt(d, v)).join('L'), U = G.usual || G.plan;
+  const W = 346, H = Math.max(o.min || 190, Math.min(360, innerHeight - safeH() - (o.less || 500))), L = 2, R = G.plan[G.n] >= 9999.5 ? 272 : 280, T = 16, B = H - 30, e2 = G.usual ? G.usual[G.n] : G.ext || null, end = [e2, G.plan[G.n]].filter(v => v !== null), top = Math.max(1, ...G.you, ...end), low = Math.min(0, ...G.you, ...G.plan), up1 = o.good ? 'dn' : 'up', dn1 = o.good ? 'up' : 'dn', X = d => L + (R - L) * d / G.n, Y = v => B - (v - low) / (top - low) * (B - T), pt = (d, v) => `${X(d).toFixed(1)} ${Y(v).toFixed(1)}`, path = a => 'M' + a.map((v, d) => pt(d, v)).join('L'), U = G.usual || G.plan;
   const gap = wrGap(G.you, U, G.day, pt, up1, dn1);
   const yp = Y(G.plan[G.n]), yu = e2 === null ? null : Y(e2), near = yu !== null && Math.abs(yp - yu) < 32, m = (yp + yu) / 2, up = yp < yu, lp = near ? Math.max(up ? 12 : 44, m + (up ? -16 : 16)) : Math.max(12, yp), lu = yu === null ? 0 : near ? lp + (up ? 32 : -32) : yu;
   const lab = (y, v, s) => `<text x="${R + 9}" y="${y.toFixed(1)}"><tspan class="v">${wrM(v)}</tspan><tspan x="${R + 9}" dy="14">${s}</tspan></text>`, high = G.at > U[G.day], left = high && X(G.day) > 44, ey = Y(G.at), full = G.day === G.n, under = !left && X(G.day) > R - 44;
@@ -3669,10 +3692,13 @@ function wrYearPath(ym) {
     ok: plan[n] > 0 && Array.from({ length: n }, (_, i) => incomeOn(M(s + i)) > 0 && bud(M(s + i)) > 0).every(Boolean) };
 }
 // What's left to spend from today to Sunday, and what a day can take: one amount, or one for weekdays and one for weekends.
+// A week that crosses into a new month names its days, since the new month starts on a fresh budget (next).
 function wrAhead(mon, today) {
   const T = dayLimit(today) || { limit: 0, k: 1, spent: 0 }, base = iso => budgetCats(ymOf(iso)).filter(c => !isMonthly(c)).reduce((n, c) => n + dayShare(c, iso), 0), can = iso => iso === today ? T.limit : base(iso) * (ymOf(iso) === ymOf(today) ? T.k : 1), ds = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).filter(iso => iso >= today);
-  const a = allowOn(today), off = iso => { const d = weekday(iso); return d === 0 || d === 6 || (d === 5 && a.from !== 6); }, wd = a && ds.find(iso => !off(iso)), we = a && ds.find(off);
-  return { left: Math.max(0, ds.reduce((n, iso) => n + can(iso), 0) - T.spent), days: a ? [wd && [can(wd), 'a weekday'], we && [can(we), 'a weekend day']].filter(Boolean) : [[can(ds[0]), 'a day']] };
+  const off = iso => { const a = allowOn(iso), d = weekday(iso); return !a ? null : d === 0 || d === 6 || (d === 5 && a.from !== 6); }, next = ds.find(iso => ymOf(iso) !== ymOf(today)), gs = [];
+  ds.forEach(iso => { const g = gs[gs.length - 1]; if (g && off(g[0]) === off(iso) && ymOf(g[0]) === ymOf(iso)) g.push(iso); else gs.push([iso]); });
+  const name = g => g.length === 1 ? (g[0] === today ? 'today' : 'on ' + wrWd[weekday(g[0])]) : next ? `a day, ${wrD3(g[0])}–${wrD3(g[g.length - 1])}` : off(g[0]) === null ? 'a day' : off(g[0]) ? 'a weekend day' : 'a weekday';
+  return { left: Math.max(0, ds.reduce((n, iso) => n + can(iso), 0) - T.spent), next, days: gs.map(g => [can(g[0]), name(g)]) };
 }
 
 /* month, on two pages: what you saved, which categories did it and what stood out. Then the year's savings on the way
@@ -3684,16 +3710,15 @@ function wrMonth(ym = addMonths(thisYm(), -1)) {
   // The three categories furthest from budget, then the rest together.
   const all = P.withB.map(c => ({ id: c.id, n: catName(c.id), d: (P.sp[c.id] || 0) - c.budget, b: c.budget })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)), rest = all.slice(3), bl = all.slice(0, 3).concat(rest.length ? { n: rest.length > 1 ? `${rest.length} others` : rest[0].n, d: rest.reduce((n, x) => n + x.d, 0) } : []), md = Math.max(1, ...bl.map(x => Math.abs(x.d)));
   const bars = P.totalB ? `<div class="wr-div">${bl.map((x, i) => `<div style="--i:${i}"><span>${esc(x.n)}</span><span class="ax"><i class="${x.d > 0.5 ? 'ov' : ''}" style="--w:${(Math.abs(x.d) / md * 50).toFixed(1)}%"></i></span><b class="num ${x.d > 0.5 ? 't-bad' : 't-good'}">${wrSign(x.d)}</b></div>`).join('')}<p><span>Under budget</span><span>Over</span></p></div>` : '';
-  const bad = all.filter(x => x.d > 0.5).sort((a, b) => run(b.id) - run(a.id) || b.d - a.d)[0], rn = bad ? run(bad.id) : 0, ms = Array.from({ length: rn }, (_, i) => addMonths(ym, -i)), av = rn ? ms.reduce((n, m) => n + (spendByCat(m)[bad.id] || 0), 0) / rn : 0, N = monthPlan(nx), nb = bad && N.withB.find(c => c.id === bad.id);
-  const sl = nx === thisYm() ? insSlack(ym, addMonths(nx, 1)) : null, x1 = v => Math.round(v);
-  // A category that stood out: how often or how pricey, against what's usual, or against what its budget covers.
-  const seen = insMix(ym).map(x => {
-    const ride = /taxi|cab|ride|bus|mrt|train|transport/i.test(x.n), ov = x.d <= 0.5 ? '' : x.run > 1 ? `Over budget ${x.run} months in a row, ${wrM(x.sum)} in all. ` : `${wrM(x.d)} over budget. `, one = `${wrM(x.now.a)} ${ride ? 'a ride' : 'each'}`, buys = ride ? 'rides' : x.mo ? 'payments' : 'buys';
-    return x.up === 'often' ? [`${esc(x.n)}, more often`, `${ov}About ${one}, usually ${wrM(x.was.a)}.`, `${x1(x.now.n)}×${wrMv('bad', `Up from ${x1(x.was.n)}`, true)}`]
-      : x.up ? [`${esc(x.n)}, pricier`, `${ov}${x1(x.now.n)} ${buys}, usually ${x1(x.was.n)}.`, `${wrM(x.now.a)}${wrMv('bad', `Up from ${wrM(x.was.a)}`, true)}`]
-        : [`${esc(x.n)}, over ${x.run > 1 ? 'again' : 'budget'}`, `${ov}About ${one}.`, `${x1(x.now.n)}×<small class="wr-mv">Budget covers ${Math.floor(x.b / x.now.a)}</small>`];
-  });
-  const first = seen[0] || bad && nb && [`Watch ${esc(bad.n)}`, rn > 1 ? `Over ${rn} months in a row, about ${wrM(av)} a month on a ${wrM(nb.budget)} budget` : `${wrM(P.sp[bad.id])} on a ${wrM(bad.b)} budget`, rn > 1 ? '+' + wrM(Math.max(0, av - nb.budget)) : wrSign(bad.d)];
+  // For each category in red, the biggest purchase behind it, and how many there were when that's what went up.
+  const mix = insMix(ym), x1 = v => Math.round(v), ride = n => /taxi|cab|ride|bus|mrt|train|transport/i.test(n), why1 = all.slice(0, 3).filter(x => x.d > 0.5).map(x => {
+    const l = monthTx(ym).filter(t => t.type === 'exp' && t.cat === x.id && spendAmt(t) > 0).sort((a, b) => spendAmt(b) - spendAmt(a)), t = l[0], m = mix.find(q => q.id === x.id) || {}, w = ride(x.n) ? 'rides' : isMonthly(budgetCats(ym).find(c => c.id === x.id)) ? 'payments' : 'purchases'; if (!t) return null;
+    return [esc(x.n), `${esc(t.m)}, ${wrDay(t.d)}${l.length < 2 ? '' : `. One of ${l.length}${m.up === 'often' ? ` ${w}, usually ${x1(m.was.n)}` : m.up ? ` ${w}, averaging ${wrM(m.now.a)}, usually ${wrM(m.was.a)}` : ''}`}`, wrM(spendAmt(t))];
+  }).filter(Boolean);
+  const sl = nx === thisYm() ? insSlack(ym, addMonths(nx, 1)) : null;
+  // In a month with nothing in red, a category that rose: how often or how pricey, against what's usual.
+  const up = why1.length ? null : mix.filter(x => x.up).map(x => x.up === 'often' ? [`${esc(x.n)}, more often`, `About ${wrM(x.now.a)} ${ride(x.n) ? 'a ride' : 'each'}, usually ${wrM(x.was.a)}`, `${x1(x.now.n)}×${wrMv('bad', `Up from ${x1(x.was.n)}`, true)}`]
+    : [`${esc(x.n)}, pricier`, `${x1(x.now.n)} ${ride(x.n) ? 'rides' : 'purchases'}, usually ${x1(x.was.n)}`, `${wrM(x.now.a)}${wrMv('bad', `Up from ${wrM(x.was.a)}`, true)}`])[0];
   const sub = (f.gross < 0 ? 'Short' : 'Saved') + (!tgt ? '' : Math.abs(d) < 0.5 ? ', right on target' : `, ${wrM(Math.abs(d))} ${d > 0 ? 'above' : 'below'} target`);
   const dec = ym.slice(5) === '12';
   const mode = celebrateMode(), pic = mode === 'photo' && S.photo, seal = `<div class="wr-stage" aria-hidden="true"><span class="wr-ripple"></span>${mode === 'off' ? '' : `<span class="wr-peek"><img class="wr-pic${pic ? ' ph' : ''}" src="${pic || OK_BUNNY}" alt="" draggable="false"></span>`}${wrSeal(ym, hit, 'big')}${mode === 'off' ? '' : `<div class="wr-burst">${confettiBits(430, 16)}</div>`}</div>`;
@@ -3707,9 +3732,9 @@ function wrMonth(ym = addMonths(thisYm(), -1)) {
     ['Everyday spending', `${wrM(G.sp)} on a ${wrM(G.b)} budget${unb > 0.5 ? `, ${wrM(unb)} of it unbudgeted` : ''}`, part(G.every, 'under budget', 'over budget', 'on budget')],
     (G.sx > 0.5 || G.sb > 0) && [esc(SP_NAME), G.sb ? `${wrM(G.sx)} of ${wrM(G.sb)} spent this year` : `${wrM(G.sx)} this year, with no budget`, part(G.special, 'left unspent', G.sb ? 'over budget' : 'not planned', G.sx > G.sb + 0.5 ? 'no change' : 'within budget')],
     ['Income', `${wrM(G.inc)} of ${wrM(G.exp)} planned`, part(G.more, 'more than planned', 'less than planned', 'as planned')]]) + wrDone;
-  wrStory('month', 'Your ' + monthName(ym), [['ink', seal + wrTop(esc(monthName(ym)), Math.abs(f.gross), '', `${sub ? `<b class="${d >= -0.5 ? 't-good' : 't-bad'}">${sub}</b> ` : ''}${why.length ? `You ${wrAnd(why)}.` : ''}`, { ms: 1700 }) + bars + wrRows([
-    first,
-    sl ? [`Unused budget`, `${esc(sl.n)} peaked at ${wrM(sl.hi)} in ${sl.k} months, on a ${wrM(sl.b)} budget. <button class="wr-lk" data-wr="trim" data-id="${esc(sl.id)}" data-to="${sl.to}">Lower it</button>`, `${wrM(sl.left * 12)}<small class="wr-mv">a year</small>`] : seen[1]
+  wrStory('month', 'Your ' + monthName(ym), [['ink', seal + wrTop(esc(monthName(ym)), Math.abs(f.gross), '', `${sub ? `<b class="${d >= -0.5 ? 't-good' : 't-bad'}">${sub}</b> ` : ''}${why.length ? `You ${wrAnd(why)}.` : ''}`, { ms: 1700 }) + bars + (why1.length ? `<p class="wr-h">Biggest purchase where you went over</p>` : '') + wrRows([
+    ...why1, up,
+    why1.length < 2 && sl && [`Unused budget`, `${esc(sl.n)} peaked at ${wrM(sl.hi)} in ${sl.k} months, on a ${wrM(sl.b)} budget. <button class="wr-lk" data-wr="trim" data-id="${esc(sl.id)}" data-to="${sl.to}">Lower it</button>`, `${wrM(sl.left * 12)}<small class="wr-mv">a year</small>`]
   ]) + (p2 ? '' : wrDone)], p2 && ['ink', p2]].filter(Boolean), ym);
 }
 
