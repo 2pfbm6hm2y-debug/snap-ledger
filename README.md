@@ -221,5 +221,5 @@ next time it opens while online.
 
 - Tesseract OCR engine (tesseract.js-core) and English language data (tessdata_fast),
   Apache License 2.0. See `lib/LICENSE-tesseract-js-core.txt` and `lib/LICENSE-tessdata.txt`.
-- Plus Jakarta Sans typeface, SIL Open Font License 1.1. See `fonts/LICENSE-plus-jakarta-sans.txt`.
+- Newsreader typeface, SIL Open Font License 1.1. See `fonts/LICENSE-newsreader.txt`.
 - PDF.js by Mozilla, Apache License 2.0. See `lib/LICENSE-pdfjs.txt`.
