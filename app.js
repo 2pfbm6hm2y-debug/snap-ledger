@@ -2928,7 +2928,7 @@ function bunnyHop(label, fallback) {
 // fades up. Closes by itself, or on any tap.
 const OK_BUNNY = 'img/bunny.webp';
 function splashBits(at) {
-  const colors = ['#86A6E0', '#46627F', '#A7B8D8', '#5C82C4', '#C3CDDF'];
+  const colors = ['#86A0B9', '#46627F', '#AFBDCC', '#2E4763', '#D0D9E2'];
   let bits = '';
   for (let i = 0; i < 12; i++) {
     const a = (-165 + i * (150 / 11) + (Math.random() * 10 - 5)) * Math.PI / 180, d = 52 + Math.random() * 40, z = 4 + Math.round(Math.random() * 5);
