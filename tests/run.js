@@ -89,6 +89,23 @@ const tests = {
       if (k === 'bad') { await p.evaluate(() => document.querySelector('#special').scrollIntoView({ block: 'center' })); await p.shot('special-over'); }
     }
   },
+  async 'the six-month chart shows one figure a month and a budget mark on each bar'() {
+    const data = JSON.parse(JSON.stringify(F)), tx = F.months['2027-01'].txns.find(t => t.cat === 'food');
+    [1500, 1390, 1465, 1700, 900].forEach((amt, i) => { const ym = '2026-' + String(8 + i).padStart(2, '0'); data.months[ym] = { month: ym, txns: [{ ...tx, id: 'm' + i, d: ym + '-03', m: 'Test food', amt }] }; });
+    const p = await open({ data }); await p.click('#days summary'); await p.evaluate(() => document.querySelector('.trend').scrollIntoView({ block: 'center' })); await p.shot('six-months');
+    assert.deepEqual((await p.$$eval('.trend-labs b', e => e.map(b => b.textContent))).slice(0, 5), ['1,500', '1,390', '1,465', '1,700', '900']);
+    assert.equal(await p.$$eval('.trend .tb-bud', e => e.length), 6); assert.equal(await p.innerText('.trend'), '');
+    assert(await p.$$eval('.trend-labs span', e => e.every(x => x.scrollWidth <= x.clientWidth + 1)));
+  },
+  async 'dates in next year fit beside Special Spending entries'() {
+    const data = JSON.parse(JSON.stringify(F)), trip = data.settings.categories.find(c => c.id === 'trip'); trip.from = '2028-01-01'; trip.to = '2028-01-29';
+    data.months['2028-01'] = { month: '2028-01', txns: ['2028-01-01', '2028-01-28'].map((d, i) => ({ ...F.months['2027-01'].txns.find(t => t.cat === 'trip'), id: 'next' + i, d, m: 'Test tour ' + i })) };
+    const p = await open({ data }); for (let i = 0; i < 12; i++) await p.click('[data-act=month][data-k="1"]');
+    await p.click('.spf[data-scope=month]'); await p.shot('special-next-year');
+    assert.deepEqual(await p.$$eval('.sp-d', e => e.map(x => x.textContent)), ['28Jan', '1Jan']);
+    assert(await p.$$eval('.sp-d', e => e.every(x => x.scrollWidth <= x.clientWidth && x.scrollHeight <= x.clientHeight)));
+    assert.match(await p.text('.sp-sub'), /^1 – 29 Jan 2028/);
+  },
   async 'adding is saved, and undo and redo are saved too'() {
     const p = await open(); await p.click('#fab'); await p.keys(['1', '2', '.', '5', '+', '2']);
     assert.match(await p.text('#q-after'), /Leaves S\$\d+ for today|over today/);
