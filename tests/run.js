@@ -70,6 +70,25 @@ const tests = {
     await p.click('#sheet [data-act=close-sheet]'); await p.tab('budget');
     assert.equal(await p.inputValue('#spb-2027'), '2400'); assert.match(await p.text('#view'), /Lisbon trip/);
   },
+  async 'type and date come first, and a transfer can be swapped and saved'() {
+    const p = await open(); await p.click('#fab');
+    const y = s => p.evaluate(q => Math.round(document.querySelector(q).getBoundingClientRect().top - document.querySelector('#sheet').getBoundingClientRect().top), s);
+    const at = await y('#f-kind'); assert(at < await y('#f-amt')); assert(await y('#f-date') < await y('#f-amt'));
+    await p.keys(['2', '0']); await p.waitForTimeout(400); const onScreen = await p.evaluate(() => document.querySelector('#f-kind').getBoundingClientRect().top);
+    await p.selectOption('#f-kind', 'xfer'); assert.equal(await y('#f-kind'), at);
+    assert(Math.abs(await p.evaluate(() => document.querySelector('#f-kind').getBoundingClientRect().top) - onScreen) <= 2);
+    const from = await p.inputValue('#f-acc'), to = await p.inputValue('#f-to'); assert.notEqual(from, to);
+    await p.click('#q-swap'); assert.equal(await p.inputValue('#f-acc'), to); assert.equal(await p.inputValue('#f-to'), from);
+    await p.fill('#f-m', 'Test top up'); await p.click('[data-act=save-tx]');
+    const x = (await p.saved())['month:2027-01'].txns.find(t => t.m === 'Test top up'); assert.deepEqual([x.type, x.amt, x.acc, x.to], ['xfer', 20, to, from]);
+  },
+  async 'the Special Spending bar follows its status, also when over budget'() {
+    for (const [budget, k] of [[2400, 'warn'], [300, 'bad'], [90000, 'good']]) {
+      const data = JSON.parse(JSON.stringify(F)); data.settings.spBudgets = { 2027: budget };
+      const p = await open({ data }); assert.deepEqual(await p.$$eval('#special .track .fill', e => e.map(x => x.className)), ['fill ' + k]);
+      if (k === 'bad') { await p.evaluate(() => document.querySelector('#special').scrollIntoView({ block: 'center' })); await p.shot('special-over'); }
+    }
+  },
   async 'adding is saved, and undo and redo are saved too'() {
     const p = await open(); await p.click('#fab'); await p.keys(['1', '2', '.', '5', '+', '2']);
     assert.match(await p.text('#q-after'), /Leaves S\$\d+ for today|over today/);
