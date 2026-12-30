@@ -87,10 +87,10 @@ a card's first balance, its figure is worked back from that balance and the entr
 
 ## Adding an entry
 
-Tap **+** and type the amount on the keypad, then fill in the merchant just above it. The keypad has ÷ × − + for quick
-sums like `12.50+8.20`, with multiply and divide done first, so `10+5×2` is 20. Then tap a category and a card. Your most
-used categories come first. A line under the amount shows what the entry leaves you for today. **Split it or get paid
-back** records someone else's share.
+Tap **+** and type the merchant, or pick one you use often. Tap Next on the keyboard to move to the amount, which has its
+own keypad with ÷ × − + for quick sums like `12.50+8.20`. Multiply and divide are done first, so `10+5×2` is 20. Then tap
+a category and a card. Your most used categories come first. A line under the amount shows what the entry leaves you for
+today. **Split it or get paid back** records someone else's share.
 
 ## Paid for work or friends
 

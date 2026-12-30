@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.2.3';
+const APP_VERSION = '2.2.4';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -3019,7 +3019,7 @@ document.addEventListener('click', e => {
     }
     case 'drill-acc': S.filterAcc = id; S.filterCat = null; S.tab = 'ledger'; render(); window.scrollTo(0, 0); break;
     case 'stats-by': { S.statsBy = b.dataset.by; const y = window.scrollY; render(); window.scrollTo(0, y); break; }
-    case 'new-tx': { if (S.tab !== 'ledger') { S.filterCat = null; S.filterAcc = null; } openSheet({ kind: 'txn', id: null }); const m = $('#f-amt'); if (m) m.focus({ preventScroll: true }); break; }
+    case 'new-tx': { if (S.tab !== 'ledger') { S.filterCat = null; S.filterAcc = null; } openSheet({ kind: 'txn', id: null }); const m = $('#f-m'); if (m) m.focus({ preventScroll: true }); break; }
     case 'new-income': openSheet({ kind: 'txn', id: null, kind0: 'inc' }); break;
     case 'new-payback': openSheet({ kind: 'txn', id: null, kind0: 'back', by: b.dataset.by }); break;
     case 'pay-claim': openSheet({ kind: 'txn', id: null, kind0: 'back', by: b.dataset.by, claim: id, amtAuto: true }); { const a = $('#f-amt'); if (a) a.value = (+b.dataset.left).toFixed(2); } break;
@@ -3385,7 +3385,7 @@ function quickSheet(t) {
   const cats2 = div('q-cat', 'chips q-row'), cards = div('q-acc', 'chips q-row'), pad = div('q-pad'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w'), by = f('#f-by');
   pad.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
   const aft = div('q-after'), sugg = $('#f-sugg'), raw = sh.querySelector('.raw'); aft.setAttribute('aria-live', 'polite');
-  // The merchant sits above the amount, but the amount has the focus, so the keypad fills it in first.
+  // A new entry starts on the merchant with the phone's keyboard. Picking a suggestion or tapping Next moves to the amount.
   h.after(...[f('#f-m'), raw, sugg, amtW, aft].filter(Boolean)); aft.after(cats2); cats2.after(cards);
   // Type and date come first, so changing the type never moves them. Transfers and paybacks get one card with
   // a line for each side of the move instead of the category and card buttons.
@@ -3417,6 +3417,7 @@ function quickSync() {
   sh.style.setProperty('--kg', Math.min(24, (s.tall - hh) / 4) + 'px');
   const v = calcAmt($('#f-amt').value), sv = $('#sheet [data-act=save-tx]'); sv.textContent = (s.id ? 'Save' : 'Add') + (v > 0 ? ' ' + money(v) : '');
 }
+document.addEventListener('keydown', e => { if (e.target.id !== 'f-m' || e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); $('#f-amt').focus({ preventScroll: true }); });
 function quickKey(k) {
   const a = $('#f-amt'); let v = a.value;
   if (k === 'del') v = v.slice(0, -1);

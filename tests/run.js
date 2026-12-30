@@ -82,12 +82,14 @@ const tests = {
     await p.fill('#f-m', 'Test top up'); await p.click('[data-act=save-tx]');
     const x = (await p.saved())['month:2027-01'].txns.find(t => t.m === 'Test top up'); assert.deepEqual([x.type, x.amt, x.acc, x.to], ['xfer', 20, to, from]);
   },
-  async 'the merchant sits above the amount, and the keypad fills in the amount first'() {
+  async 'adding starts on the merchant, then Next or a suggestion moves to the amount'() {
     for (const [w, h] of [[402, 812], [360, 640]]) {
       const p = await open({ w, h }); await p.click('#fab'); await p.waitForTimeout(400); await p.shot('add-' + w);
       const mid = s => p.evaluate(q => { const b = document.querySelector(q).getBoundingClientRect(); return b.top + b.height / 2; }, s);
       assert(await mid('#f-date') < await mid('#f-m')); assert(await mid('#f-m') < await mid('#f-amt')); assert(await mid('#f-amt') < await mid('#q-cat'));
-      assert.equal(await p.evaluate(() => document.activeElement.id), 'f-amt'); await p.keys(['7']); assert.equal(await p.inputValue('#f-amt'), '7');
+      const at = () => p.evaluate(() => document.activeElement.id); assert.equal(await at(), 'f-m'); await p.keyboard.type('Test shop'); await p.keyboard.press('Enter');
+      assert.equal(await at(), 'f-amt'); await p.keys(['7']); assert.equal(await p.inputValue('#f-amt'), '7'); assert.equal(await p.inputValue('#f-m'), 'Test shop');
+      await p.click('#sheet [data-act=close-sheet]'); await p.click('#fab'); await p.click('#f-sugg .chip'); assert.equal(await at(), 'f-amt'); assert.notEqual(await p.inputValue('#f-m'), '');
       assert.deepEqual(await p.$eval('#f-date', e => { const s = getComputedStyle(e); return [s.display, s.alignItems]; }), ['flex', 'center']);
     }
   },
