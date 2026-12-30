@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '1.32.0';
+const APP_VERSION = '1.33.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,6 +16,21 @@ const daysIn = ym => { const [y, m] = ym.split('-').map(Number); return new Date
 const dayLabel = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' });
 const round2 = n => Math.round(n * 100) / 100;
 const parseAmt = v => { const n = parseFloat(String(v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : NaN; };
+// A sum typed into the Amount box, like 12.50+8×2. Multiply and divide go first, and an operator left at
+// the end is ignored. Returns null when it's just a number, and NaN when it doesn't work out.
+function calcSum(v) {
+  const x = String(v).replace(/[−–]/g, '-').replace(/[×xX]/g, '*').replace(/÷/g, '/').replace(/[^0-9.+\-*/]/g, '');
+  const m = x.match(/^(-?[0-9.]+)([+\-*/].*)$/); if (!m) return null;
+  const sum = [parseFloat(m[1])], rest = m[2].replace(/[+\-*/]$/, '').match(/[+\-*/]|[^+\-*/]+/g) || [];
+  if (rest.length % 2) return NaN;
+  for (let i = 0; i < rest.length; i += 2) {
+    const op = rest[i], n = parseFloat(rest[i + 1]), k = sum.length - 1;
+    if (op === '+') sum.push(n); else if (op === '-') sum.push(-n); else if (op === '*') sum[k] *= n; else sum[k] /= n;
+  }
+  const r = sum.reduce((a, b) => a + b, 0);
+  return isFinite(r) ? Math.round(+(r * 100).toFixed(4)) / 100 : NaN;
+}
+const calcAmt = v => { const r = calcSum(v); return r === null ? parseAmt(v) : r; };
 const clone = o => JSON.parse(JSON.stringify(o));
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -2622,7 +2637,8 @@ function renderSheet() {
       <label class="field"><span>Merchant or note</span><input class="in" id="f-m" value="${esc(t ? t.m : '')}" maxlength="60" autocomplete="off" autocorrect="off" enterkeyhint="next"></label>
       ${t && t.raw ? `<p class="raw num" style="margin:-4px 0 12px">Statement: ${esc(t.raw)}</p>` : ''}
       ${t ? '' : `<div id="f-sugg"${isX || isB ? ' hidden' : ''}>${suggHtml(suggFor(''))}</div>`}
-      <label class="field"><span>Amount</span><input class="in num amt" id="f-amt" inputmode="decimal" value="${t ? Math.abs(t.amt).toFixed(2) : ''}" placeholder="0.00"></label>
+      <div class="amt-w"><label class="field"><span>Amount</span><input class="in num amt" id="f-amt" inputmode="decimal" autocomplete="off" value="${t ? Math.abs(t.amt).toFixed(2) : ''}" placeholder="0.00"></label><output class="num" id="f-sum" for="f-amt" hidden></output></div>
+      <div class="calc" id="f-calc" role="group" aria-label="Calculator">${[['÷', 'Divide'], ['×', 'Multiply'], ['−', 'Subtract'], ['+', 'Add'], ['=', 'Equals']].map(([o, l]) => `<button type="button" data-act="calc" data-op="${o}" aria-label="${l}">${o}</button>`).join('')}</div>
       <div class="row2 fit"><label class="field"><span>Type</span><select class="in" id="f-kind">${kindOptions(k, accts().length > 1)}</select></label>
       <label class="field" id="f-cat-w"${isX || isB ? ' hidden' : ''}><span>Category</span><select class="in" id="f-cat">${catOptionsFor(k, defCat, defDate)}</select></label></div>
       <div class="row2"><label class="field"><span id="f-acc-l">${isX ? 'From' : isB ? 'Into' : 'Card'}</span><select class="in" id="f-acc">${accOptions(defAcc)}</select></label>
@@ -2741,14 +2757,52 @@ function whenTag(t) {
 function updateOwed() {
   const by = $('#f-ow').value, n = $('#f-ow-note'), w = $('#f-owa-w'); if (!n) return;
   w.hidden = !by; n.hidden = !by; if (!by) return;
-  const amt = parseAmt($('#f-amt').value), oa = parseAmt($('#f-owa').value), o = isFinite(oa) && oa > 0 ? Math.min(oa, amt || oa) : amt;
+  const amt = calcAmt($('#f-amt').value), oa = parseAmt($('#f-owa').value), o = isFinite(oa) && oa > 0 ? Math.min(oa, amt || oa) : amt;
   n.innerHTML = isFinite(amt) && amt > 0 ? (o >= amt - 0.004 ? `None of it counts as your spending. ${esc(owerName(by))} ${by === 'work' ? 'owes' : 'owe'} you all <span class="num">${money(amt)}</span>.`
     : `Your share, <span class="num">${money(amt - o)}</span>, counts as your spending. ${esc(owerName(by))} ${by === 'work' ? 'owes' : 'owe'} you <span class="num">${money(o)}</span>.`) : 'Leave "They owe" empty if they owe all of it.';
 }
+// The calculator keys under Amount. The running total shows at the end of the box while there's a sum in it.
+function showSum() {
+  const a = $('#f-amt'), o = $('#f-sum'); if (!a || !o) return;
+  const r = calcSum(a.value), on = r !== null && isFinite(r);
+  o.hidden = !on; o.textContent = on ? '= ' + r.toFixed(2) : '';
+  a.style.paddingRight = on ? o.offsetWidth + 20 + 'px' : '';
+}
+function setAmt(v, at) {
+  const a = $('#f-amt'); a.value = v; a.setSelectionRange(at, at);
+  a.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function calcKey(op) {
+  const a = $('#f-amt'); if (!a) return;
+  const here = document.activeElement === a && a.selectionStart === a.selectionEnd, v = a.value, at = here ? a.selectionStart : v.length;
+  a.focus();
+  if (op === '=') {
+    const r = calcSum(v); if (r === null) return;
+    if (!isFinite(r)) return flagField('f-amt', "That sum doesn't work out. Check the amount.");
+    const t = r.toFixed(2); return setAmt(t, t.length);
+  }
+  // A second operator in a row replaces the first, on either side of the cursor.
+  const l = v.slice(0, at).replace(/[+\-−–×xX*÷/\s]+$/, ''), r = v.slice(at).replace(/^[+\-−–×xX*÷/\s]+/, '');
+  if (/\d/.test(l)) setAmt(l + op + r, l.length + 1);
+}
+// Leaving the box turns a finished sum into its total. One still waiting for a number stays as it is.
+document.addEventListener('focusout', e => {
+  if (e.target.id !== 'f-amt') return;
+  const v = e.target.value, r = calcSum(v);
+  if (r !== null && isFinite(r) && !/[+\-−–×xX*÷/]\s*$/.test(v)) { e.target.value = r.toFixed(2); showSum(); }
+});
+// Tapping a calculator key keeps the phone's keypad open.
+['pointerdown', 'mousedown'].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest('#f-calc')) e.preventDefault(); }));
+// If the phone's keypad opens over the calculator keys, scroll them into view.
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => {
+  const c = $('#f-calc'), a = document.activeElement, vv = window.visualViewport; if (!c || !a || a.id !== 'f-amt') return;
+  const over = c.getBoundingClientRect().bottom + 8 - (vv.offsetTop + vv.height);
+  if (over > 0) $('#sheet').scrollTop += over;
+});
 function saveTx() {
   const s = S.sheet;
-  const kind = $('#f-kind').value, amt = parseAmt($('#f-amt').value), d = $('#f-date').value, acc = $('#f-acc').value, cat = $('#f-cat').value, m = $('#f-m').value.trim();
-  if (!(amt > 0)) return flagField('f-amt', 'Enter an amount above zero.');
+  const kind = $('#f-kind').value, amt = calcAmt($('#f-amt').value), d = $('#f-date').value, acc = $('#f-acc').value, cat = $('#f-cat').value, m = $('#f-m').value.trim();
+  if (!(amt > 0)) return flagField('f-amt', calcSum($('#f-amt').value) !== null && isNaN(amt) ? "That sum doesn't work out. Check the amount." : 'Enter an amount above zero.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return toast('Pick a date.');
   if (!accById(acc)) return toast('Add a card first in the Cards tab.');
   if (kind !== 'xfer' && kind !== 'back' && !catFits(kind, cat)) return toast('Pick a category.');
@@ -2997,6 +3051,7 @@ document.addEventListener('click', e => {
     case 'pay-claim': openSheet({ kind: 'txn', id: null, kind0: 'back', by: b.dataset.by, claim: id, amtAuto: true }); { const a = $('#f-amt'); if (a) a.value = (+b.dataset.left).toFixed(2); } break;
     case 'edit-tx': openSheet({ kind: 'txn', id, ym: b.dataset.ym }); break;
     case 'save-tx': saveTx(); break;
+    case 'calc': calcKey(b.dataset.op); break;
     case 'sugg': { const x = S.sheet && S.sheet.sugg && S.sheet.sugg[+b.dataset.k]; if (x) applySugg(x); break; }
     case 'del-tx':
       if (b.dataset.armed) { const s = S.sheet; mo()[s.ym].txns = monthTx(s.ym).filter(x => x.id !== s.id); saveMonth(s.ym); closeSheet(); render(); toast('Deleted.'); }
@@ -3178,6 +3233,7 @@ function onField(e, isChange) {
   }
   if (el.dataset && el.dataset.claim !== undefined && isChange) { fillFromTicks(); return; }
   if (el.id === 'f-by' && isChange) { $('#f-set').innerHTML = settleList(el.value, null); if (S.sheet.amtAuto) { $('#f-amt').value = ''; } return; }
+  if (el.id === 'f-amt') showSum();
   if (el.id === 'f-amt' && !isChange && S.sheet) S.sheet.amtAuto = false;
   if (el.id === 'f-ow' || el.id === 'f-owa' || (el.id === 'f-amt' && $('#f-ow'))) { updateOwed(); if (el.id !== 'f-amt') return; }
   if (el.id === 'f-kind' && isChange) { syncKind(el.value); return; }

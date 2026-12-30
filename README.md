@@ -71,6 +71,12 @@ with each month marked along the bottom and a dashed line to where the month is 
 how much it changed that day. Each day counts from the latest balance you'd entered by then. Before
 a card's first balance, its figure is worked back from that balance and the entries before it.
 
+## Quick sums
+
+When adding or editing a transaction, use the ÷ × − + keys under **Amount** to work out a total as you
+type, like `12.50+8.20`. The running total shows at the end of the box. Tap **=** to keep it, or just
+tap **Save**. Multiply and divide are done first, so `10+5×2` is 20.
+
 ## Paid for work or friends
 
 On an expense, set **Paid back by** to Work or Friends, with the whole amount or just
