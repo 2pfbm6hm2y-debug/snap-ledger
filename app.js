@@ -3629,16 +3629,18 @@ function wrPathChart(G, o) {
   return `<svg class="wr-pace mo" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.aria}"><path class="ba" d="M${L} ${Y(0).toFixed(1)}H${R}"/><g class="gp">${gap}</g><path class="go" d="${path(G.plan)}"/>${G.usual ? `<path class="us" d="${path(G.usual)}"/>` : e2 === null ? '' : `<path class="us" d="M${pt(G.day, G.at)}L${pt(G.n, e2)}"/>`}<path class="ln" pathLength="1" d="${path(G.you)}"/><circle class="en" cx="${X(G.day)}" cy="${ey}" r="5.500"/>${full && !G.usual && e2 !== null ? '' : `<text class="yo" x="${X(G.day) + (left ? -9 : under ? 0 : 10)}" y="${(left ? ey - 9 : Math.min(B - 4, ey + (under ? 24 : 15))).toFixed(1)}" text-anchor="${left || full ? 'end' : under ? 'middle' : 'start'}">You</text>`}${lab(lp, G.plan[G.n], o.to || 'Budget')}${e2 === null ? '' : lab(lu, e2, o.us)}${o.x.map(([d, s]) => `<text class="x" x="${X(d)}" y="${B + 20}" text-anchor="middle">${s}</text>`).join('')}</svg>`;
 }
 // Net savings added up month by month, for a year up to ym, on the way to the year's target. The target is what's left
-// of planned income after every budget, Special Spending's included, which is spread evenly over the days. ext is where
-// the year ends if the months left go to budget. A year that starts part-way starts its path there.
-// every, special and more are what put you ahead or behind, and add up to the gap.
+// of planned income after every budget, Special Spending's included, which is spread evenly over the days. A year that
+// starts part-way starts its path there. now and was are where the year ends if the months left go to budget, as it
+// looked after ym and after the month before (or the target, in the first month). every, special and more are ym's
+// part in the change and add up to it. Special Spending only moves it once the yearly budget is passed, or by what's
+// left of that budget when the year is over.
 function wrYearPath(ym) {
   const y = ym.slice(0, 4), M = i => y + '-' + pad(i), since = savingsSince() || ym, has = m => m >= since && monthTx(m).some(t => t.type !== 'adj'), bud = m => budgetCats(m).reduce((n, c) => n + c.budget, 0), sum = f => k => { let q = 0; for (let i = 0; i < k; i++) q += f(M(s + i)); return q; };
   let s = 1; while (s < +ym.slice(5) && !has(M(s))) s++;
-  const n = 13 - s, day = +ym.slice(5) - s + 1, sb = spBudget(y), days = sum(daysIn), len = days(n), inc = sum(m => monthFlow(m).inc), exp = sum(incomeOn), b = sum(bud), sp = sum(m => { const f = monthFlow(m); return f.sp - f.special; }), sx = sum(m => monthFlow(m).special), own = sum(m => monthFlow(m).saved), glide = k => sb * days(k) / len;
-  const you = Array.from({ length: day + 1 }, (_, i) => own(i)), plan = Array.from({ length: n + 1 }, (_, i) => exp(i) - b(i) - glide(i)), at = you[day], ly = String(y - 1), full = Array.from({ length: 12 }, (_, i) => has(ly + '-' + pad(i + 1)) && monthFlow(ly + '-' + pad(i + 1)).inc > 0).every(Boolean);
-  return { y, ly, n, s, day, at, you, plan, usual: null, ext: day === n ? at : at + (exp(n) - exp(day)) - (b(n) - b(day)) - Math.max(0, sb - sx(day)), sb, sp: sp(day), b: b(day), sx: sx(day), inc: inc(day), every: b(day) - sp(day), special: glide(day) - sx(day), more: inc(day) - exp(day),
-    last: full ? Array.from({ length: day }, (_, i) => monthFlow(ly + '-' + pad(s + i)).saved).reduce((a, v) => a + v, 0) : null, ok: plan[n] > 0 && Array.from({ length: n }, (_, i) => incomeOn(M(s + i)) > 0 && bud(M(s + i)) > 0).every(Boolean) };
+  const n = 13 - s, day = +ym.slice(5) - s + 1, sb = spBudget(y), days = sum(daysIn), len = days(n), exp = sum(incomeOn), b = sum(bud), sx = sum(m => monthFlow(m).special), own = sum(m => monthFlow(m).saved), f = monthFlow(ym);
+  const you = Array.from({ length: day + 1 }, (_, i) => own(i)), plan = Array.from({ length: n + 1 }, (_, i) => exp(i) - b(i) - sb * days(i) / len), kept = k => k === n ? sx(k) : Math.max(sb, sx(k)), end = k => own(k) + sx(k) + (exp(n) - exp(k)) - (b(n) - b(k)) - kept(k);
+  return { y, n, s, day, at: you[day], you, plan, usual: null, ext: end(day), now: end(day), was: end(day - 1), sb, sx: sx(day), sp: f.sp - f.special, b: bud(ym), inc: f.inc, exp: incomeOn(ym), every: bud(ym) - f.sp + f.special, special: kept(day - 1) - kept(day), more: f.inc - incomeOn(ym),
+    ok: plan[n] > 0 && Array.from({ length: n }, (_, i) => incomeOn(M(s + i)) > 0 && bud(M(s + i)) > 0).every(Boolean) };
 }
 // What's left to spend from today to Sunday, and what a day can take: one amount, or one for weekdays and one for weekends.
 function wrAhead(mon, today) {
@@ -3648,10 +3650,10 @@ function wrAhead(mon, today) {
 }
 
 /* month, on two pages: what you saved, which categories did it and what stood out. Then the year's savings on the way
-   to December, and what put them ahead or behind. */
+   to December: where the year is heading, and what moved that since the month before. */
 function wrMonth(ym = addMonths(thisYm(), -1)) {
   const nx = addMonths(ym, 1), f = monthFlow(ym), tgt = wrTarget(ym), hit = wrHit(ym), d = f.gross - tgt, P = monthPlan(ym), since = savingsSince(), bd = P.spentB - P.totalB, xi = incomeOn(ym) > 0 ? f.inc - incomeOn(ym) : 0;
-  const why = []; if (P.totalB && Math.abs(bd) >= 1) why.push(`spent ${wrM(Math.abs(bd))} ${bd > 0 ? 'over' : 'under'} budget`); if (Math.abs(xi) >= 1) why.push(`earned ${wrM(Math.abs(xi))} ${xi > 0 ? 'more' : 'less'} than planned`);
+  const why = []; if (P.totalB && Math.abs(bd) >= 1) why.push(`spent ${wrM(Math.abs(bd))} ${bd > 0 ? 'over' : 'under'} budget`); const unb = P.unb.reduce((q, id) => q + P.sp[id], 0); if (P.totalB && unb >= 1) why.push(`${why.length ? '' : 'spent '}${wrM(unb)} outside your budgets`); if (Math.abs(xi) >= 1) why.push(`earned ${wrM(Math.abs(xi))} ${xi > 0 ? 'more' : 'less'} than planned`);
   const over = (id, m) => { const c = budgetCats(m).find(x => x.id === id); return !!c && (spendByCat(m)[id] || 0) > c.budget + 0.5; }, run = id => { let n = 0; for (let m = ym; m >= since && over(id, m); m = addMonths(m, -1)) n++; return n; };
   // The three categories furthest from budget, then the rest together.
   const all = P.withB.map(c => ({ id: c.id, n: catName(c.id), d: (P.sp[c.id] || 0) - c.budget, b: c.budget })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)), rest = all.slice(3), bl = all.slice(0, 3).concat(rest.length ? { n: rest.length > 1 ? `${rest.length} others` : rest[0].n, d: rest.reduce((n, x) => n + x.d, 0) } : []), md = Math.max(1, ...bl.map(x => Math.abs(x.d)));
@@ -3663,16 +3665,16 @@ function wrMonth(ym = addMonths(thisYm(), -1)) {
   const sub = (f.gross < 0 ? 'Short' : 'Saved') + (!tgt ? '' : Math.abs(d) < 0.5 ? ', right on target' : `, ${wrM(Math.abs(d))} ${d > 0 ? 'above' : 'below'} target`);
   const dec = ym.slice(5) === '12';
   const mode = celebrateMode(), pic = mode === 'photo' && S.photo, seal = `<div class="wr-stage" aria-hidden="true"><span class="wr-ripple"></span>${mode === 'off' ? '' : `<span class="wr-peek"><img class="wr-pic${pic ? ' ph' : ''}" src="${pic || OK_BUNNY}" alt="" draggable="false"></span>`}${wrSeal(ym, hit, 'big')}${mode === 'off' ? '' : `<div class="wr-burst">${confettiBits(430, 16)}</div>`}</div>`;
-  // The year's savings so far, on the way to December, and what put them ahead or behind.
-  const G = wrYearPath(ym), gap = G.at - G.plan[G.day], dL = G.last === null ? 0 : G.at - G.last, tone = v => v > 0.5 ? 't-good' : v < -0.5 ? 't-bad' : '', far = dec ? '' : ' so far';
-  // Each part's size, and in words which way it went. More income is up, less spending is down.
-  const part = (v, good, bad, even, inc) => Math.abs(v) < 0.5 ? wrM(0) + wrMv('', even) : wrM(Math.abs(v)) + wrMv(v > 0 ? 'good' : 'bad', v > 0 ? good : bad, inc ? v > 0 : v < 0);
-  const sayY = `${Math.abs(gap) < 1 ? 'Right on target' : `<b class="${tone(gap)}">${wrM(Math.abs(gap))} ${gap > 0 ? 'above' : 'below'}</b> target`}${far}${Math.abs(dL) < 1 ? '' : `, and <b class="${tone(dL)}">${wrM(Math.abs(dL))} ${dL > 0 ? 'more' : 'less'}</b> than ${dec ? `in ${G.ly}` : 'this time last year'}`}.`;
-  const p2 = G.ok && wrTop(`Saved in ${G.y}${far}`, Math.abs(G.at), G.at < 0 ? 'short' : '', sayY, { ms: 1500 }) + wrPathChart(G, { good: true, to: 'Target', us: dec ? 'Saved' : 'Projected', aria: `Savings in ${G.y} up to ${esc(monthName(ym))}, on the way to a target of ${wrM(G.plan[G.n])}`, less: 590, min: 160, x: Array.from({ length: G.n }, (_, i) => [i + 1, 'JFMAMJJASOND'[G.s + i - 1]]) })
-    + `<p class="wr-why">${Math.abs(gap) < 1 ? 'What went into it' : `Why you're ${wrM(Math.abs(gap))} ${gap > 0 ? 'above' : 'below'}`}</p>` + wrRows([
-    ['Everyday spending', `${wrM(G.sp)} on a ${wrM(G.b)} budget`, part(G.every, 'under budget', 'over budget', 'On budget')],
-    (G.sx > 0.5 || G.sb > 0) && [esc(SP_NAME), G.sb ? `${wrM(G.sx)} ${dec ? 'on' : 'of'} a ${wrM(G.sb)} ${dec ? '' : 'yearly '}budget` : `No budget for ${G.y}`, !G.sb ? wrM(G.sx) + wrMv('bad', 'not planned', true) : dec ? part(G.special, 'under budget', 'over budget', 'On budget') : part(G.special, 'below pace', 'ahead of pace', 'On pace')],
-    Math.abs(G.more) >= 1 && ['Income', `${wrM(G.inc)} of ${wrM(G.inc - G.more)} planned`, part(G.more, 'more than planned', 'less than planned', '', true)]]) + wrDone;
+  // Where the year is heading, how that changed from the month before, and the bridge between the two.
+  const G = wrYearPath(ym), dz = G.now - G.was, gap = G.now - G.plan[G.n], first1 = G.day === 1, pm = esc(monthName(addMonths(ym, -1))), tone = v => v > 0.5 ? 't-good' : v < -0.5 ? 't-bad' : '';
+  const say = (v, up, down) => `<b class="${tone(v)}">${wrM(Math.abs(v))} ${v > 0 ? up : down}</b>`, toT = Math.abs(gap) < 1 ? 'right on target' : say(gap, 'above', 'below') + ' target';
+  const sayY = `${first1 ? toT[0].toUpperCase() + toT.slice(1) : `${Math.abs(dz) < 1 ? 'The same as' : say(dz, 'up', 'down') + ' from'} ${pm}, and ${toT}`}.${dec ? '' : ` ${G.at < 0 ? `${wrM(-G.at)} short` : `${wrM(G.at)} saved`} so far.`}`;
+  const part = (v, good, bad, even) => `<span class="${tone(v)}">${Math.abs(v) < 0.5 ? wrM(0) : wrSign(v)}</span><small class="wr-mv">${Math.abs(v) < 0.5 ? even : v > 0 ? good : bad}</small>`;
+  const p2 = G.ok && wrTop(dec ? `Saved in ${G.y}` : `${G.y} savings, projected`, Math.abs(G.now), G.now < 0 ? 'short' : '', sayY, { ms: 1500 }) + wrPathChart(G, { good: true, to: 'Target', us: dec ? 'Saved' : 'Projected', aria: `Savings in ${G.y} up to ${esc(monthName(ym))}, on the way to a target of ${wrM(G.plan[G.n])}`, less: 590, min: 160, x: Array.from({ length: G.n }, (_, i) => [i + 1, 'JFMAMJJASOND'[G.s + i - 1]]) })
+    + `<p class="wr-why"><span>${first1 ? `Target for ${G.y}` : `Projected in ${pm}`}</span><b class="num">${wrM(G.was)}</b></p>` + wrRows([
+    ['Everyday spending', `${wrM(G.sp)} on a ${wrM(G.b)} budget${unb > 0.5 ? `, ${wrM(unb)} of it unbudgeted` : ''}`, part(G.every, 'under budget', 'over budget', 'on budget')],
+    (G.sx > 0.5 || G.sb > 0) && [esc(SP_NAME), G.sb ? `${wrM(G.sx)} of ${wrM(G.sb)} spent this year` : `${wrM(G.sx)} this year, with no budget`, part(G.special, 'left unspent', G.sb ? 'over budget' : 'not planned', 'no change')],
+    ['Income', `${wrM(G.inc)} of ${wrM(G.exp)} planned`, part(G.more, 'more than planned', 'less than planned', 'as planned')]]) + wrDone;
   wrStory('month', 'Your ' + monthName(ym), [['ink', seal + wrTop(esc(monthName(ym)), Math.abs(f.gross), '', `${sub ? `<b class="${d >= -0.5 ? 't-good' : 't-bad'}">${sub}</b> ` : ''}${why.length ? `You ${wrAnd(why)}.` : ''}`, { ms: 1700 }) + bars + wrRows([
     first,
     sl && [`Unused budget`, `${esc(sl.n)} peaked at ${wrM(sl.hi)} in ${sl.k} months, on a ${wrM(sl.b)} budget. <button class="wr-lk" data-wr="trim" data-id="${esc(sl.id)}" data-to="${sl.to}">Lower it</button>`, `${wrM(sl.left * 12)}<small class="wr-mv">a year</small>`]
