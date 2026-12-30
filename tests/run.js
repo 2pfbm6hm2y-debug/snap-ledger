@@ -127,6 +127,20 @@ const tests = {
     const p = await open({ data: { ...F, months } }); await p.tab('cards'); await p.click('[data-act=nw-toggle]');
     const t = await p.text('.sec:has(.bal-sum)'); assert.match(t, /In your accounts S\$[\d,]+ /); assert(!/\d\.\d\d/.test(t), t); assert.match(await p.text('.card-tile >> nth=0'), /\d\.\d\d/);
   },
+  async 'text on every kind of card is easy to read, light and dark'() {
+    const cards = ['credit', 'debit', 'wallet', 'cash'].map((type, i) => ({ id: 'k' + i, name: type + ' one', kind: type, last4: '000' + i })), months = JSON.parse(JSON.stringify(F.months));
+    cards.forEach((c, i) => i < 3 && months['2026-12'].txns.push({ id: 'k' + i, d: i ? '2026-12-01' : '2026-12-31', type: 'adj', acc: c.id, bal: i === 1 ? -40 : 40, amt: 0, cat: '', m: '', t: 1 }));
+    for (const dark of [0, 1]) {
+      const p = await open({ dark, data: { ...F, months, settings: { ...F.settings, accounts: cards } } }); await p.tab('cards'); await p.click('[data-act=bal-ok]'); await p.waitForSelector('.ct-done'); await p.waitForTimeout(400); await p.shot('cards-' + (dark ? 'dark' : 'light'));
+      const seen = await p.evaluate(() => {
+        const rgb = s => (s.match(/[\d.]+/g) || []).map(Number), over = (a, b) => { const k = a[3] ?? 1; return [0, 1, 2].map(i => a[i] * k + b[i] * (1 - k)); };
+        const lum = c => { const v = c.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+        return [...document.querySelectorAll('.card-tile')].map(k => { const base = rgb(getComputedStyle(k).backgroundColor);
+          return { bg: base.join(), low: [...k.querySelectorAll('.ct-name,.ct-l4,.ct-amt,.ct-meta,.btn')].map(e => { const s = getComputedStyle(e), bg = over(rgb(s.backgroundColor), base), a = lum(over(rgb(s.color), bg)), b = lum(bg); return [e.textContent, (Math.max(a, b) + .05) / (Math.min(a, b) + .05)]; }).filter(x => x[1] < 4.5) }; });
+      });
+      assert.equal(new Set(seen.map(x => x.bg)).size, 4); seen.forEach(x => assert.deepEqual(x.low, []));
+    }
+  },
   async 'deleting can be undone, in the right month'() {
     const p = await open(); await p.tab('ledger'); await p.click('[data-act=find-open]'); await p.fill('#l-q', 'paper'); await p.click('.tx'); await p.click('#sheet [data-act=del-tx]'); await p.waitForTimeout(50);
     assert.deepEqual(names(await p.saved(), '2026-12'), ['Noodle Bar', 'Salary']); assert.match(await p.text('#toast'), /Deleted Paper Shop/);
