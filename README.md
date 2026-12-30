@@ -157,6 +157,29 @@ solid part is net savings and the hollow part is what Special Spending took, aga
 target line. At the bottom, the year so far: gross savings, less Special Spending, gives net
 savings. Tap Special Spending to see the year by category, each trip with its total and entries.
 
+## Wraps for a week, a month and a year
+
+When a week, a month or a year ends, a **Ready to wrap** row waits at the top of Stats. Nothing pops up, and
+the row goes away once you've seen the last page. If payments from that time are still waiting to be checked,
+the row says so, because they'd change the figures.
+
+- **The week** (Monday to Sunday) shows which days went over your allowance, what changed most from the week
+  before, and what you can spend a day until Sunday. Its second page draws the month so far against
+  your budget and your usual month, which is the average of up to six before it, and what the week did to
+  projected savings.
+- **The month** shows what you saved against your target and which categories did it. It points out a category
+  that got pricier or more frequent, and a budget you haven't needed in the last six months. **Lower it** opens a budget
+  for next month with that amount filled in, and nothing changes until you save it. The second page is
+  the year's savings on the way to December, with what put them ahead or behind.
+- **The year** waits through January and February. It goes from your target to what you saved, through Special
+  Spending against an even pace, to where next year is heading, and ends with a picture you can save. The amounts on it can be hidden.
+
+In the month's second page and the year, the target is planned income less every budget, including
+Special Spending's yearly budget. The solid or hollow stamp beside a past month on Stats shows whether you hit
+that month's target. Tap it to see its wrap again. For a past year's, look under **Savings by month and year**.
+
+A week needs daily budgets. A month and a year need income too, and a year at least three months of it.
+
 ## Special Spending and trips
 
 **Special Spending** is its own type, next to Expense and Income, for trips and one-offs like
