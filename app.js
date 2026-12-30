@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1387,11 +1387,11 @@ function spStats(ym) {
   let h = `<section class="sec" id="special"><div class="sec-h"><h2>${SP_NAME}${X.budget && X.isNow ? iBtn('sp') : ''}</h2>${pill}</div>${X.budget && X.isNow ? '<!--pace-->' : ''}
     <div class="spf-row">${fig('month', ym === nowYm ? 'This month' : monthName(ym), month)}${fig('year', X.isNow ? `${y} so far` : y, Y.total)}</div>`;
   if (X.budget) {
-    // The bar is the year's budget. Once over, it's everything spent, with the budget marked and the part past it in red.
+    // The bar is the year's budget. Once over, it's everything spent, in red, with the budget marked, like the month's bar.
     const top = Math.max(X.budget, Y.total), at = v => (Math.max(0, v) / top * 100).toFixed(1);
     const mk = X.over ? +at(X.budget) : X.isNow && X.day < X.days ? +at(X.plan) : null;
     h += `<button class="spb-go" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="year" aria-label="See ${y}'s ${SP_NAME} entries"><div class="hbar${mk !== null ? ' marked' : ''}">${mk !== null ? `<span class="hbar-lab" style="left:${Math.min(90, Math.max(8, mk))}%">${X.over ? 'Budget' : 'Today'}</span>` : ''}
-      <div class="track lg">${X.over ? `<div class="fill bad" style="width:100%"></div><div class="fill sp-in" style="width:${at(X.budget)}%"></div>` : `<div class="fill ${X.k}" style="width:${at(Y.total)}%"></div>`}${mk !== null ? `<div class="tick" style="left:${mk}%"></div>` : ''}</div></div>
+      <div class="track lg"><div class="fill ${X.k}" style="width:${at(Y.total)}%"></div>${mk !== null ? `<div class="tick" style="left:${mk}%"></div>` : ''}</div></div>
       <div class="bar-sub"><span class="num">Budget ${money(X.budget)}</span><span class="${tone}">${X.over ? `${money(-X.left)} over budget` : X.isNow ? (Math.abs(X.plan - Y.total) < 0.5 ? 'Right on pace' : `${money(Math.abs(X.plan - Y.total))} ${X.ahead ? 'ahead of' : 'under'} pace`) : `${money(X.left)} ${X.past ? 'under budget' : 'left'}`}</span></div></button>`;
     if (X.isNow) {
       const parts = [];
@@ -2878,7 +2878,7 @@ const BUNNY_SVG = `<svg class="bunny" viewBox="0 0 120 140" width="104" height="
 </svg>`;
 // Confetti pieces for a burst, flying mostly up and outwards, starting after `at` ms.
 function confettiBits(at, n) {
-  const colors = ['#2E4763', '#86A0B9', '#D3DEE8', '#8FBFA5', '#17191E'], shapes = ['dot', 'bar', 'star'];
+  const colors = ['#42668A', '#AFC6DB', '#E1DCCD', '#9BB37E', '#141413'], shapes = ['dot', 'bar', 'star'];
   let bits = '';
   for (let i = 0; i < n; i++) {
     const a = (-172 + i * (164 / (n - 1)) + (Math.random() * 10 - 5)) * Math.PI / 180, d = 58 + Math.random() * 44;
@@ -2902,7 +2902,7 @@ function celebrate(info, fallback) {
 // The bunny leaps from the bottom of the screen and out the top in under a second, leaving a few
 // sparkles where it passed. The pill says what was added.
 function bunnySweep(label, fallback) {
-  const colors = ['#2E4763', '#86A0B9', '#D3DEE8', '#8FBFA5', '#17191E'];
+  const colors = ['#42668A', '#AFC6DB', '#E1DCCD', '#9BB37E', '#141413'];
   // [height on screen, sideways offset, when the bunny passes (ms)]
   const stars = [[86, -34, 260], [76, 38, 320], [64, -26, 370], [52, 32, 420], [40, -36, 470], [28, 26, 520], [16, -22, 575]]
     .map(([y, x, t], i) => `<i class="sw-star" style="top:${y}%;margin-left:${x}px;animation-delay:${t}ms;--c:${colors[i]}"></i>`).join('');
@@ -2928,7 +2928,7 @@ function bunnyHop(label, fallback) {
 // fades up. Closes by itself, or on any tap.
 const OK_BUNNY = 'img/bunny.webp';
 function splashBits(at) {
-  const colors = ['#86A0B9', '#46627F', '#AFBDCC', '#2E4763', '#D0D9E2'];
+  const colors = ['#42668A', '#AFC6DB', '#E1DCCD', '#9BB37E', '#A9A69A'];
   let bits = '';
   for (let i = 0; i < 12; i++) {
     const a = (-165 + i * (150 / 11) + (Math.random() * 10 - 5)) * Math.PI / 180, d = 52 + Math.random() * 40, z = 4 + Math.round(Math.random() * 5);
@@ -2938,7 +2938,7 @@ function splashBits(at) {
 }
 // Confetti bursting out all round from the middle of the ring.
 function burstBits(at) {
-  const colors = ['#2E4763', '#86A0B9', '#D3DEE8', '#8FBFA5', '#17191E'];
+  const colors = ['#42668A', '#AFC6DB', '#E1DCCD', '#9BB37E', '#141413'];
   let bits = '';
   for (let i = 0; i < 18; i++) {
     const a = (i * 20 + Math.random() * 12) * Math.PI / 180, d = 112 + Math.random() * 34, z = 5 + Math.round(Math.random() * 4);
@@ -3311,9 +3311,9 @@ const draw=()=>{const a=document.getElementById('lvA');if(!a)return false;const 
   for(let x=0;x<=W+8;x+=8)p+=`L${x} ${(t+Math.sin(x/38+ph)*amp+Math.sin(x/21-ph*1.4)*amp*.4).toFixed(1)}`;p+=`V${H}Z`;a.setAttribute('d',p);document.getElementById('lvB').setAttribute('d',p);return true};
 const tick=()=>{raf=0;v=(v+(to-y)*.045)*.86;y+=v;amp=Math.min(9,Math.max(amp*.965,Math.abs(v)*1.5));ph+=.13;const end=Math.abs(to-y)<.2&&Math.abs(v)<.05&&amp<.35;if(end){y=to;amp=0}if(draw()&&!end)raf=requestAnimationFrame(tick)};
 const go=()=>{if(still.matches){y=to;amp=0;draw()}else if(!raf)raf=requestAnimationFrame(tick)};
-const texts=(f,o)=>`<g fill="${f}"><text x="18" y="30" font-size="16" font-weight="600">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="30" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-46}" font-size="64" font-weight="400" letter-spacing="-1.5"><tspan font-size="26" letter-spacing="-.3" dy="-20">${o.cur}</tspan><tspan dy="20" dx="3">${o.big}</tspan></text><text x="18" y="${H-18}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-18}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
+const texts=(f,o)=>`<g fill="${f}"><text x="18" y="30" font-family="Newsreader,Georgia,serif" font-size="18" font-weight="500">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="30" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-46}" font-family="Newsreader,Georgia,serif" font-size="64" font-weight="400" letter-spacing="-1.5"><tspan font-size="26" letter-spacing="-.3" dy="-20">${o.cur}</tspan><tspan dy="20" dx="3">${o.big}</tspan></text><text x="18" y="${H-18}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-18}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
 window.levelHtml=o=>{to=H*Math.max(0,Math.min(1,o.left));queueMicrotask(()=>{draw();go()});
-return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}, ${o.spent}"><svg viewBox="0 0 ${W} ${H}" font-family="Newsreader,Georgia,serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--level-2)"/><stop offset="1" style="stop-color:var(--level)"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--on-level)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('var(--on-level)',o)}</g></svg></div>`};
+return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}, ${o.spent}"><svg viewBox="0 0 ${W} ${H}" font-family="Hanken Grotesk,system-ui,sans-serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--level-2)"/><stop offset="1" style="stop-color:var(--level)"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--on-level)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('var(--on-level)',o)}</g></svg></div>`};
 document.addEventListener('click',e=>{if(e.target.closest('#liq')){v+=to>24?-5:3;amp=7;go()}});
 }
 /* ---------- category icons ----------
@@ -3377,14 +3377,18 @@ function quickSheet(t) {
   const div = (id, cls) => { const d = document.createElement('div'); d.id = id; if (cls) d.className = cls; return d; };
   const a = $('#f-amt'); a.setAttribute('inputmode', 'none'); a.placeholder = '0.00';
   const m = $('#f-m'); m.placeholder = 'Merchant or note';
-  const cats2 = div('q-cat', 'chips q-row'), cards = div('q-acc', 'chips q-row'), pad = div('q-pad'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w');
+  const cats2 = div('q-cat', 'chips q-row'), cards = div('q-acc', 'chips q-row'), pad = div('q-pad'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w'), by = f('#f-by');
   pad.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
   h.after(amtW); const aft = div('q-after'); aft.setAttribute('aria-live', 'polite'); amtW.after(aft, f('#f-m'));
   const sugg = $('#f-sugg'); if (sugg) f('#f-m').after(sugg);
   (sugg || f('#f-m')).after(cats2); cats2.after(cards);
-  // type, date and card fields: type and date stay in view, the card field only for transfers and paybacks
-  const meta = div('q-meta', 'row2'); meta.append(f('#f-kind'), f('#f-date')); cards.after(low); low.after(f('#f-to')); sh.querySelector('.sheet-actions').before(pad); pad.after(meta); top.hidden = true;
-  const more = document.createElement('button'); more.type = 'button'; more.id = 'q-more'; more.className = 'lnk'; more.dataset.act = 'q-more'; more.textContent = 'Split it or get paid back'; meta.after(more); more.after(ow);
+  // Type and date come first, so changing the type never moves them. Transfers and paybacks get one card with
+  // a line for each side of the move instead of the category and card buttons.
+  const meta = div('q-meta', 'row2'), mv = div('q-mv'); meta.append(f('#f-kind'), f('#f-date')); h.after(meta);
+  const sw = document.createElement('button'); sw.type = 'button'; sw.id = 'q-swap'; sw.dataset.act = 'q-swap'; sw.setAttribute('aria-label', 'Swap from and to');
+  sw.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4"/></svg>';
+  cards.after(mv); mv.append(by, f('#f-acc'), f('#f-to'), sw); low.remove(); top.hidden = true; sh.querySelector('.sheet-actions').before(pad);
+  const more = document.createElement('button'); more.type = 'button'; more.id = 'q-more'; more.className = 'lnk'; more.dataset.act = 'q-more'; more.textContent = 'Split it or get paid back'; pad.after(more); more.after(ow);
   S.sheet.owOpen = !!(t && t.owed);
   const use = catUse(); S.sheet.use = use; quickSync();
 }
@@ -3400,8 +3404,12 @@ function quickSync() {
   // a choice made for you, by a merchant or an entry being edited, scrolls into view
   const pickd = cs.value + '|' + $('#f-acc').value; if (s.pickd !== pickd) { s.pickd = pickd; requestAnimationFrame(() => document.querySelectorAll('.q-row').forEach(row => { const on = row.querySelector('.on'); if (on && !s.allCats) row.scrollTo({ left: on.offsetLeft - row.offsetLeft - 60, behavior: 'smooth' }); })); }
   const ac = $('#q-acc'); ac.hidden = x || b; put(ac, accts().map(a => chip('q-acc', a.id, a.id === $('#f-acc').value, esc(a.name))).join(''));
-  $('#f-acc').closest('.row2').hidden = !(x || b);
+  $('#q-mv').hidden = !(x || b); $('#q-swap').hidden = !x; $('#f-x-note').hidden = true; if (b) $('#f-b-note').hidden = !document.querySelector('#f-set [data-claim]');
   const mo2 = $('#q-more'), can = (kind === 'exp' || kind === 'sp') && atLeast('plan'); mo2.hidden = !can || s.owOpen; $('#f-ow-w').hidden = !can || !s.owOpen;
+  // The sheet sits on the bottom edge, so a shorter type would drop the fields. Taller keys take up the difference.
+  $('#q-after').hidden = x || b;
+  const sh = $('#sheet'); sh.style.setProperty('--kg', '0px'); const hh = sh.offsetHeight; s.tall = Math.max(s.tall || 0, hh);
+  sh.style.setProperty('--kg', Math.min(24, (s.tall - hh) / 4) + 'px');
   const v = calcAmt($('#f-amt').value), sv = $('#sheet [data-act=save-tx]'); sv.textContent = (s.id ? 'Save' : 'Add') + (v > 0 ? ' ' + money(v) : '');
 }
 function quickKey(k) {
@@ -3419,6 +3427,7 @@ document.addEventListener('click', e => {
     case 'q-key': quickKey(b.dataset.k); break;
     case 'q-cat': $('#f-cat').value = id; S.sheet.kindTouched = true; break;
     case 'q-acc': $('#f-acc').value = id; break;
+    case 'q-swap': { const p = $('#f-acc'), q = $('#f-to'), was = p.value; p.value = q.value; q.value = was; break; }
     case 'q-all': S.sheet.allCats = true; break;
     case 'q-more': S.sheet.owOpen = true; { const w = $('#f-ow'); w.value = 'friends'; w.dispatchEvent(new Event('change', { bubbles: true })); } break;
     case 'q-half': { const v = calcAmt($('#f-amt').value); if (v > 0) { $('#f-owa').value = round2(v / 2).toFixed(2); updateOwed(); } break; }
