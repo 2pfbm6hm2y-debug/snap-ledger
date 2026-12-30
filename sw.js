@@ -1,8 +1,7 @@
 /* Snap Ledger service worker: makes the app open and scan offline. */
-const APP_CACHE = 'snapledger-app-1.33.0';
+const APP_CACHE = 'snapledger-app-2.0.0';
 const LIB_CACHE = 'snapledger-lib-1';
-const FONT_CACHE = 'snapledger-fonts-1';
-const APP_FILES = ['./', './index.html', './app.js', './parse.js', './ocr-worker.js', './manifest.webmanifest',
+const APP_FILES = ['./', './index.html', './app.js', './theme.css', './fonts/plus-jakarta-sans.woff2', './parse.js', './ocr-worker.js', './manifest.webmanifest',
   './icons/cards-180.png', './icons/cards-192.png', './icons/cards-512.png', './img/bunny.webp', './email-inbox.gs'];
 const LIB_FILES = ['./lib/pdf.min.js', './lib/pdf.worker.min.js', './lib/tesseract-core-simd-lstm.wasm.js',
   './lib/tesseract-core-lstm.wasm.js', './lib/eng.traineddata'];
@@ -19,7 +18,7 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    const keep = [APP_CACHE, LIB_CACHE, FONT_CACHE];
+    const keep = [APP_CACHE, LIB_CACHE];
     for (const k of await caches.keys()) if (k.startsWith('snapledger-') && !keep.includes(k)) await caches.delete(k);
     await self.clients.claim();
   })());
@@ -52,13 +51,5 @@ self.addEventListener('fetch', e => {
       }
     })());
     return;
-  }
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    e.respondWith((async () => {
-      const c = await caches.open(FONT_CACHE);
-      const hit = await c.match(req);
-      const net = fetch(req).then(res => { c.put(req, res.clone()); return res; }).catch(() => hit);
-      return hit || net;
-    })());
   }
 });
