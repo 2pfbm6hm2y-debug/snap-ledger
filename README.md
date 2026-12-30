@@ -165,12 +165,13 @@ the row goes away once you've seen the last page. If payments from that time are
 the row says so, because they'd change the figures.
 
 - **The week** (Monday to Sunday) shows which days went over your allowance, what changed most from the week
-  before, and what you can spend a day until Sunday. Its second page draws the month so far against
-  your budget and your usual month, which is the average of up to six before it, and what the week did to
-  projected savings.
-- **The month** shows what you saved against your target and which categories did it. It points out the budget
-  you've overspent the most, counted over the months in a row it went over, and whether that's from more buys
-  or pricier ones than usual. It also shows a budget you haven't needed in the last six months. **Lower it** opens a budget
+  before, and what you can spend a day until Sunday. A day's bar is green within its allowance and red over it.
+  The second page draws the month's daily spending so far against your budget and your usual month, which is
+  the average of up to six before it. Below that is what the week, and the month so far, did to projected
+  savings: daily spending, monthly budgets that are already over, and any extra income or spending without a budget.
+- **The month** shows what you saved against your target and which categories did it. For each one
+  over budget it names the biggest purchase, and says so when there were more of them than usual, or pricier
+  ones. With one or none over, it can also show a budget you haven't needed in the last six months. **Lower it** opens a budget
   for next month with that amount filled in, and nothing changes until you save it. The second page is
   the year: what it's heading to save if the months left go to budget, how much that changed from the month
   before, and what changed it, from everyday spending, Special Spending and income. Special Spending counts
