@@ -3665,13 +3665,13 @@ function wrMonth(ym = addMonths(thisYm(), -1)) {
   const sub = (f.gross < 0 ? 'Short' : 'Saved') + (!tgt ? '' : Math.abs(d) < 0.5 ? ', right on target' : `, ${wrM(Math.abs(d))} ${d > 0 ? 'above' : 'below'} target`);
   const dec = ym.slice(5) === '12';
   const mode = celebrateMode(), pic = mode === 'photo' && S.photo, seal = `<div class="wr-stage" aria-hidden="true"><span class="wr-ripple"></span>${mode === 'off' ? '' : `<span class="wr-peek"><img class="wr-pic${pic ? ' ph' : ''}" src="${pic || OK_BUNNY}" alt="" draggable="false"></span>`}${wrSeal(ym, hit, 'big')}${mode === 'off' ? '' : `<div class="wr-burst">${confettiBits(430, 16)}</div>`}</div>`;
-  // Where the year is heading, how that changed from the month before, and the bridge between the two.
+  // Where the year is heading, how much that changed from the month before, and the three parts that add up to it.
   const G = wrYearPath(ym), dz = G.now - G.was, gap = G.now - G.plan[G.n], first1 = G.day === 1, pm = esc(monthName(addMonths(ym, -1))), tone = v => v > 0.5 ? 't-good' : v < -0.5 ? 't-bad' : '';
-  const say = (v, up, down) => `<b class="${tone(v)}">${wrM(Math.abs(v))} ${v > 0 ? up : down}</b>`, toT = Math.abs(gap) < 1 ? 'right on target' : say(gap, 'above', 'below') + ' target';
-  const sayY = `${first1 ? toT[0].toUpperCase() + toT.slice(1) : `${Math.abs(dz) < 1 ? 'The same as' : say(dz, 'up', 'down') + ' from'} ${pm}, and ${toT}`}.${dec ? '' : ` ${G.at < 0 ? `${wrM(-G.at)} short` : `${wrM(G.at)} saved`} so far.`}`;
+  const say = (v, up, down) => `<b class="${tone(v)}">${wrM(Math.abs(v))} ${v > 0 ? up : down}</b>`, toT = Math.abs(gap) < 1 ? 'Right on target' : say(gap, 'above', 'below') + ' target';
+  const sayY = `${toT}.${dec ? '' : ` ${G.at < 0 ? `${wrM(-G.at)} short` : `${wrM(G.at)} saved`} so far.`}`;
   const part = (v, good, bad, even) => `<span class="${tone(v)}">${Math.abs(v) < 0.5 ? wrM(0) : wrSign(v)}</span><small class="wr-mv">${Math.abs(v) < 0.5 ? even : v > 0 ? good : bad}</small>`;
   const p2 = G.ok && wrTop(dec ? `Saved in ${G.y}` : `${G.y} savings, projected`, Math.abs(G.now), G.now < 0 ? 'short' : '', sayY, { ms: 1500 }) + wrPathChart(G, { good: true, to: 'Target', us: dec ? 'Saved' : 'Projected', aria: `Savings in ${G.y} up to ${esc(monthName(ym))}, on the way to a target of ${wrM(G.plan[G.n])}`, less: 590, min: 160, x: Array.from({ length: G.n }, (_, i) => [i + 1, 'JFMAMJJASOND'[G.s + i - 1]]) })
-    + `<p class="wr-why"><span>${first1 ? `Target for ${G.y}` : `Projected in ${pm}`}</span><b class="num">${wrM(G.was)}</b></p>` + wrRows([
+    + `<p class="wr-why"><span>Change from ${first1 ? 'target' : pm}</span><b class="num ${tone(dz)}">${Math.abs(dz) < 0.5 ? wrM(0) : wrSign(dz)}</b></p>` + wrRows([
     ['Everyday spending', `${wrM(G.sp)} on a ${wrM(G.b)} budget${unb > 0.5 ? `, ${wrM(unb)} of it unbudgeted` : ''}`, part(G.every, 'under budget', 'over budget', 'on budget')],
     (G.sx > 0.5 || G.sb > 0) && [esc(SP_NAME), G.sb ? `${wrM(G.sx)} of ${wrM(G.sb)} spent this year` : `${wrM(G.sx)} this year, with no budget`, part(G.special, 'left unspent', G.sb ? 'over budget' : 'not planned', 'no change')],
     ['Income', `${wrM(G.inc)} of ${wrM(G.exp)} planned`, part(G.more, 'more than planned', 'less than planned', 'as planned')]]) + wrDone;
