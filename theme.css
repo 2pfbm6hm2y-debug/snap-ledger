@@ -1,29 +1,29 @@
-/* Snap Ledger's look: ivory and warm greys, one clay accent, a serif for titles and large figures and
+/* Snap Ledger's look: ivory and warm greys, one dusty blue accent, a serif for titles and large figures and
    a sans for everything else.
    Light green, amber and light red are kept for how you're doing against plan. Loaded after the layout
    styles in index.html, so a rule here wins. */
 @font-face{font-family:'Hanken Grotesk';font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/hanken-grotesk.woff2) format('woff2')}
 @font-face{font-family:'Newsreader';font-style:normal;font-display:swap;font-weight:200 800;src:url(fonts/newsreader.woff2) format('woff2')}
 :root{
---c1:#1F1E1D;--c2:#3D3D3A;--c3:#5E5D59;--c4:#6E6D67;--tickc:#BA5838;
+--c1:#1F1E1D;--c2:#3D3D3A;--c3:#5E5D59;--c4:#6E6D67;--tickc:#42668A;
 color-scheme:light dark;
 --bg:#FAF9F5;--surface:#FFF;--surface-2:#F4F2EA;--line:#EAE7DD;--ink:#141413;--ink-2:#3D3D3A;--muted:#6C6A64;
---accent:#BA5838;--accent-ink:#FFF;--accent-soft:#F3ECDF;--accent-mid:#E0B29D;
+--accent:#42668A;--accent-ink:#FFF;--accent-soft:#E7EDF1;--accent-mid:#AFC6DB;
 --good:#4C6B33;--good-soft:#E9EFDD;--warn:#80590F;--warn-soft:#F8EFD9;--warn-fill:#DDB566;--bad:#A12F3B;--bad-soft:#F7E6DF;
 --h1:#F8E9E3;--h2:#F1D3CA;--h3:#E0A99D;--h4:#B5524A;--h-ink:#6B1F20;--h4-ink:#FFF;--h1-line:transparent;
---track:#ECE9DF;--stripe:rgb(255 255 255/.62);--chart:#4A4944;--scrim:rgb(12 17 28/.45);--shadow:0 0 0 1px rgb(40 36 20/.06),0 4px 16px rgb(40 36 20/.03);
---fill:#A9A69A;--fill-good:#9BB37E;--fill-warn:#E0BA70;--fill-bad:#CA7368;--level-0:#F5F3EB;--level:#E6E1D3;--level-2:#E6E1D3;--on-level:#141413;--star:#C4674A;
---bar:#DAD6C9;--bar-over:#EFBDBA;--cal-in:#F1EEE5;--cal-fill:#D3DFC0;--key:#ECE8DC;--rail:#E4E0D4;--toast-act:#E8A78D;--on-bad:#FFF;
+--track:#ECE9DF;--stripe:rgb(255 255 255/.62);--chart:#5F86AC;--scrim:rgb(12 17 28/.45);--shadow:0 0 0 1px rgb(40 36 20/.06),0 4px 16px rgb(40 36 20/.03);
+--fill:#7FA5C9;--fill-good:#9BB37E;--fill-warn:#E0BA70;--fill-bad:#CA7368;--level-0:#F5F3EB;--level:#D8E1E9;--level-2:#D8E1E9;--on-level:#141413;--star:#42668A;
+--bar:#CBD8E3;--bar-over:#EFBDBA;--cal-in:#F1EEE5;--cal-fill:#D3DFC0;--key:#E9ECEB;--rail:#E4E0D4;--toast-act:#A9C6E2;--on-bad:#FFF;
 --tabh:84px;--sans:'Hanken Grotesk',system-ui,-apple-system,sans-serif;--serif:'Newsreader',Georgia,serif;--mono:var(--sans);--spring:cubic-bezier(.3,1.2,.5,1)}
 @media(prefers-color-scheme:dark){:root{
---on-level:#FAF9F5;--c1:#3A3935;--c2:#46443F;--c3:#54524C;--c4:#605E57;--tickc:#C4674A;
+--on-level:#FAF9F5;--c1:#3A3935;--c2:#46443F;--c3:#54524C;--c4:#605E57;--tickc:#4F779D;
 --bg:#1F1E1D;--surface:#2A2927;--surface-2:#353431;--line:#3C3A36;--ink:#FAF9F5;--ink-2:#CFCDC4;--muted:#A6A39A;
---accent:#DE8566;--accent-ink:#1F1410;--accent-soft:#432D24;--accent-mid:#8A5542;
+--accent:#9FBBD6;--accent-ink:#13202C;--accent-soft:#2B3742;--accent-mid:#4E6E8D;
 --good:#B0C98F;--good-soft:#2C3621;--warn:#E3BC72;--warn-soft:#3B2F18;--warn-fill:#B98C3C;--bad:#EDA0A0;--bad-soft:#452626;
 --h1:#2F1D1F;--h2:#4C2829;--h3:#7A3F40;--h4:#E8918D;--h-ink:#FADEDC;--h4-ink:#2B0E0E;
---track:#3B3935;--stripe:rgb(42 41 39/.55);--chart:#CFCDC4;--scrim:rgb(0 0 0/.6);--shadow:0 0 0 1px rgb(255 255 255/.04);
---fill:#8F8C82;--fill-good:#8FA972;--fill-warn:#CDA253;--fill-bad:#CC7A6E;--level-0:#2F2E2B;--level:#4A4842;--level-2:#4A4842;--star:#DE8566;
---bar:#4C4A44;--bar-over:#74403F;--cal-in:#353431;--cal-fill:#475633;--key:#403E39;--rail:#403E39;--toast-act:#B8573A;--on-bad:#2B0E0E}}
+--track:#3B3935;--stripe:rgb(42 41 39/.55);--chart:#97B5D1;--scrim:rgb(0 0 0/.6);--shadow:0 0 0 1px rgb(255 255 255/.04);
+--fill:#7FA5C9;--fill-good:#8FA972;--fill-warn:#CDA253;--fill-bad:#CC7A6E;--level-0:#2F2E2B;--level:#3A5067;--level-2:#3A5067;--star:#9FBBD6;
+--bar:#46535F;--bar-over:#74403F;--cal-in:#353431;--cal-fill:#475633;--key:#3A4046;--rail:#403E39;--toast-act:#42668A;--on-bad:#2B0E0E}}
 /* Newsreader draws small for its size, so both faces are scaled to the same height. */
 html{font-size-adjust:.5;font-optical-sizing:auto}input,button,select,textarea{font-size-adjust:inherit}
 body{font-weight:500;font-variant-numeric:lining-nums}
