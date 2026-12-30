@@ -172,9 +172,9 @@ the row says so, because they'd change the figures.
   you've overspent the most, counted over the months in a row it went over, and whether that's from more buys
   or pricier ones than usual. It also shows a budget you haven't needed in the last six months. **Lower it** opens a budget
   for next month with that amount filled in, and nothing changes until you save it. The second page is
-  the year: what it's heading to save if the months left go to plan, how much that changed from the month
-  before, and what changed it, from everyday spending, Special Spending and income. Special Spending is held
-  against that month's even share of its yearly budget.
+  the year: what it's heading to save if the months left go to budget, how much that changed from the month
+  before, and what changed it, from everyday spending, Special Spending and income. Special Spending counts
+  as its whole yearly budget, like a monthly bill, so it only changes the projection once you go over.
 - **The year** waits through January and February. It goes from your target to what you saved, through Special
   Spending against an even pace, to where next year is heading, and ends with a picture you can save. The amounts on it can be hidden.
 
