@@ -18,7 +18,7 @@ runs entirely on the phone.
 1. Sign in at github.com (or create a free account).
 2. Create a new repository named `snap-ledger`, set to **Public**.
 3. On the empty repo page, click **uploading an existing file**. Drag in everything
-   inside this folder (the files and the `icons` and `lib` folders, not the outer
+   inside this folder (the files and the `icons`, `img`, `fonts` and `lib` folders, not the outer
    folder itself). Click **Commit changes**.
 4. Go to **Settings > Pages**. Under "Build and deployment", set Source to
    **Deploy from a branch**, Branch to **main** and folder **/ (root)**. Save.
@@ -43,6 +43,20 @@ time in **Settings > Your setup**, and nothing you've entered is lost.
 - **Save and plan:** plus a savings target, balances that match your bank, transfers,
   paybacks and where the month will end.
 
+## Finding your way around
+
+The app opens on **Stats**, followed by Ledger, Scan, Budget and Cards. **+** floats above the tabs on every screen.
+A number on Scan shows how many bank email payments are waiting. A small **i** beside a title explains the
+figures under it.
+
+**Undo** is the arrow at the top left of every screen. It takes back any change, one step at a time: an entry added,
+edited or deleted, a budget, a card, a confirmed balance, or a whole batch of approved payments, which go back to
+the list to review. The message after each change has Undo too. It covers up to 50 steps until the app is closed.
+Restoring a backup can't be undone.
+
+The **Ledger** always shows filters for your cards and categories. Tap the magnifying glass to search every month by
+name, category, card, date or amount, like `kopi`, `transport dec` or `>50`. The filters apply to the results as well.
+
 A short checklist on the Ledger walks you through setting up what you picked, one
 step at a time, and ticks each step off as you do it.
 
@@ -57,25 +71,25 @@ your cards in one go, and the app works out which card each screenshot belongs t
 
 To track what you have and owe, tap **Add balance** on a card or account and copy the
 figure from your bank app. From then on, spending, income and transfers move the
-balance. Check it now and then. If your bank app shows the same figure, tap **Confirm balance**
-and the card is marked as checked today, with no typing. If it's different, tap **Update balance**
+balance. Check it now and then. If your bank app shows the same figure, tap **Confirm**
+and the card is marked as checked today, with no typing. If it's different, tap **Update**
 and enter the figure, and a correction entry makes up the difference so it matches your bank again.
-The pencil in a card's corner edits it, and **Transactions** at the bottom opens its entries.
+The pencil in a card's corner edits it, and tapping the card opens its entries.
 Card payments and wallet top-ups are transfers: they move
 money between your own accounts and never count as spending. Under Net, the Cards tab projects where
 it will be at the end of the month: income still to come, less spending still to come if
 every budget is used up.
 
-Tap **Net** to see it by day: Net at the end of each day over the last 30 days, 90 days or year,
-with each month marked along the bottom and a dashed line to where the month is projected to end. Drag along the line to see a day's figure and
+Tap **Net** to see it by day: Net at the end of each day over 3 months, the year to date (YTD) or everything (Max).
+A dashed line runs to where the month is projected to end, and on to the end of the year in YTD and Max. Drag along the line to see a day's figure and
 how much it changed that day. Each day counts from the latest balance you'd entered by then. Before
 a card's first balance, its figure is worked back from that balance and the entries before it.
 
-## Quick sums
+## Adding an entry
 
-When adding or editing a transaction, use the ÷ × − + keys under **Amount** to work out a total as you
-type, like `12.50+8.20`. The running total shows at the end of the box. Tap **=** to keep it, or just
-tap **Save**. Multiply and divide are done first, so `10+5×2` is 20.
+Tap **+** and type the amount on the keypad. It has ÷ × − + for quick sums like `12.50+8.20`, with multiply and divide
+done first, so `10+5×2` is 20. Then tap a category and a card. Your most used categories come first. A line under the
+amount shows what the entry leaves you for today. **Split it or get paid back** records someone else's share.
 
 ## Paid for work or friends
 
@@ -91,14 +105,15 @@ to you, and each claim shows how much of it has come back.
 
 In the **Budget** tab, tap **+ New budget** and pick the month it starts, like January 2027. It begins
 as a copy of the budget before it, with its own category amounts, monthly bills and expected income,
-so you only change what's different. It applies until the next one starts. Earlier months keep the
+so you only change what's different. Each amount and the totals show how much they changed from the budget
+before, in dollars and percent, including your projected savings. It applies until the next one starts. Earlier months keep the
 budget they had, so Stats, savings targets and the six-month charts still measure each month
 against its own budget. You can set one up ahead of time, and it takes over when its month comes.
 
 ## Monthly bills
 
-Bills that land once a month, like rent or utilities, can be marked **monthly** in the
-Budget tab, even if each month's total comes in several payments. Stats checks them
+Bills that land once a month, like rent or utilities, can be marked **Monthly** in the
+Budget tab by tapping the word Daily on their row, even if each month's total comes in several payments. Stats checks them
 against their own budget only and leaves them out of the daily pace, so they stay green
 until they go over. If one comes in over budget, the difference comes out of what's left for daily
 spending. Projected savings count each one at its budget until it comes in higher.
@@ -130,8 +145,8 @@ where the month is likely to end if you spend your daily budget from here. Once 
 the bar marks where the budget was, and the figure beside it is still how far you are above
 today's plan. Tap the month for the likely month end in dollars. Below
 it are your categories in your own order, each with one status in words, and a switch
-to see spending by card. Tap the month or any category to see it day by day and over the
-last six months. Savings leads with **gross savings**: income less everything except Special
+to see spending by card. Tap **Day by day and last six months**, or any category, to
+see each day and the months before. Slide the daily spend under Savings to see where your savings would end up. Savings leads with **gross savings**: income less everything except Special
 Spending, projected for this month and checked against your target (expected income minus
 your monthly budgets). Stick to your budgets and you hit the target, however big a one-off
 purchase is. Below it, Special Spending comes off to give **net savings**, which matches your
@@ -157,7 +172,7 @@ Set a **yearly budget** for Special Spending in the Budget tab, for this year an
 year keeps this year's amount until you give it its own. Stats then has a Special Spending section with
 this month, the year so far, and each trip or category with both. It compares the year with an even
 pace through your budget, says how far ahead or under you are, and from March estimates where the year
-will end. Entries dated later in the year count toward it. Tap any figure to see the entries behind
+will end. Entries dated later in the year count toward it. Tap any figure or the bar to see the entries behind
 it. **Plus … Special Spending** on the Ledger opens the month's, and you can switch to the year.
 Sort the entries by date or by amount.
 
@@ -192,6 +207,10 @@ Everything is stored on the phone. Use **Settings > Back up now** from time to t
 and save the file to Files or iCloud Drive. **Restore backup** brings it back on a
 new phone.
 
+## Tests
+
+`node tests/run.js` drives the app in Chromium with a made-up ledger. It needs Playwright (`npm i --no-save playwright`).
+
 ## Updating
 
 Upload changed files to the same repository. The app picks up the new version the
@@ -201,4 +220,5 @@ next time it opens while online.
 
 - Tesseract OCR engine (tesseract.js-core) and English language data (tessdata_fast),
   Apache License 2.0. See `lib/LICENSE-tesseract-js-core.txt` and `lib/LICENSE-tessdata.txt`.
+- Plus Jakarta Sans typeface, SIL Open Font License 1.1. See `fonts/LICENSE-plus-jakarta-sans.txt`.
 - PDF.js by Mozilla, Apache License 2.0. See `lib/LICENSE-pdfjs.txt`.
