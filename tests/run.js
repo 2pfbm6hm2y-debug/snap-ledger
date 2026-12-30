@@ -212,6 +212,16 @@ const tests = {
     assert.deepEqual((await p.saved()).settings.wraps, { week: '2027-01-04' }); assert(await p.isDisabled('#undo'));
     await p.reopen(); assert.equal(await p.locator('.wr-card [data-wr=week]').count(), 0); assert.equal(await p.locator('.wr-card [data-wr=month]').count(), 1);
   },
+  async 'a week wrap can be opened again, last week from its stamp and any other from its month'() {
+    const p = await open({ data: F.full }); assert.equal(await p.locator('.hero .wr-re, .hero-month .wr-re').count(), 0);
+    await p.click('.wr-card [data-wr=week]'); await p.click('[data-wr=next]'); await p.click('[data-wr=done]');
+    await p.click('.hero-month .wr-re'); const a = await p.text('.wr-in'); assert.match(a, /^4 Jan to 10 Jan S\$221 under/); assert.match(a, /Your week ahead/); await p.keyboard.press('Escape');
+    // An older one has nothing about the week ahead, and last week's is still marked as seen. The first week of January has four days in December.
+    await p.evaluate(() => { document.getElementById('days').open = true; }); assert.match(await p.text('.wr-wks'), /^Week wraps 4–10$/); await p.click('[data-act=month][data-k="-1"]');
+    await p.evaluate(() => { document.getElementById('days').open = true; }); assert.match(await p.text('.wr-wks'), /^Week wraps 30–6 7–13 14–20 21–27 28–3$/); await p.shot('week-row');
+    await p.click('.wr-wks button:nth-of-type(3)'); const b = await p.text('.wr-in'); assert.match(b, /^14 Dec to 20 Dec S\$/); assert.doesNotMatch(b, /week ahead/); await p.click('[data-wr=next]'); assert.match(await p.text('.wr-in'), /^December so far S\$.* by the 20th/); await p.click('[data-wr=done]');
+    assert.deepEqual((await p.saved()).settings.wraps, { week: '2027-01-04' });
+  },
   async 'closing a wrap early keeps its row, and undo never brings a seen one back'() {
     const p = await open({ data: F.full }); await p.click('.wr-card [data-wr=week]'); await p.keyboard.press('Escape'); assert.equal(await p.locator('.wr-card [data-wr=week]').count(), 1);
     await p.tab('budget'); await p.fill('#b-food', '610'); await p.press('#b-food', 'Tab'); await p.waitForTimeout(50); await p.tab('stats');

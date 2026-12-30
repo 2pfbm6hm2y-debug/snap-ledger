@@ -179,7 +179,9 @@ the row says so, because they'd change the figures.
 
 In the month's second page and the year, the target is planned income less every budget, including
 Special Spending's yearly budget. The solid or hollow stamp beside a past month on Stats shows whether you hit
-that month's target. Tap it to see its wrap again. For a past year's, look under **Savings by month and year**.
+that month's target. Tap it to see its wrap again. Once you've seen last week's, a stamp beside **This month** opens
+it again, and every other week's is under that month's days, in **Day by day and last six months**. For a past
+year's, look under **Savings by month and year**.
 
 A week needs daily budgets. A month and a year need income too, and a year at least three months of it.
 
