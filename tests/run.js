@@ -33,7 +33,7 @@ async function open(opt = {}) {
   p.text = async s => (await p.innerText(s)).replace(/\s+/g, ' ').trim();
   p.tab = t => p.click(`[data-tab=${t}]`);
   p.saved = () => p.evaluate(() => new Promise(res => setTimeout(() => { const r = indexedDB.open('snapledger', 1); r.onsuccess = () => { const s = r.result.transaction('kv').objectStore('kv'), k = s.getAllKeys(), v = s.getAll(); v.onsuccess = () => { r.result.close(); res(Object.fromEntries(k.result.map((x, i) => [x, v.result[i]]))); }; }; }, 120)));
-  p.keys = async s => { for (const x of s) await p.click(`#q-pad [data-k="${x}"]`); };
+  p.keys = async s => { for (const x of s) await p.click(x === '=' ? '#f-sum' : `#q-pad [data-k="${x}"]`); };
   p.shot = async n => { if (SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, n + '.png') }); } };
   p.reopen = async () => { await p.waitForTimeout(150); await p.reload(); await p.waitForSelector('#liq'); };
   return p;
@@ -126,12 +126,12 @@ const tests = {
     assert(await p.$$eval('.sp-d', e => e.every(x => x.scrollWidth <= x.clientWidth && x.scrollHeight <= x.clientHeight)));
     assert.match(await p.text('.sp-sub'), /^1 – 29 Jan 2028/);
   },
-  async 'equals works out the sum so far, to carry on from or start over'() {
-    const p = await open(), amt = () => p.inputValue('#f-amt'); await p.click('#fab'); await p.keys(['1', '0', '+', '5', '=']); assert.equal(await amt(), '15'); assert(await p.locator('#f-sum').isHidden());
-    await p.keys(['×', '2', '=']); assert.equal(await amt(), '30'); await p.keys(['÷', '4', '=']); assert.equal(await amt(), '7.50'); await p.keys(['=']); assert.equal(await amt(), '7.50');
-    // A digit after equals starts a new amount, and an operator left at the end is dropped.
-    await p.keys(['9', '+', '=']); assert.equal(await amt(), '9'); await p.keys(['del', '8', '4']); assert.equal(await amt(), '84'); await p.keys(['÷', '0', '=']); assert.equal(await amt(), '84÷0'); assert.match(await p.text('.toast'), /That sum doesn't work out/);
-    await p.keys(['del', '7', '=']); assert.match(await p.text('#sheet [data-act=save-tx]'), /^Add S\$12\.00$/); await p.shot('quick-equals');
+  async 'tapping the total takes the sum\'s place, to carry on from or start over'() {
+    const p = await open(), amt = () => p.inputValue('#f-amt'), eq = p.locator('#f-sum'); await p.click('#fab'); await p.keys(['1', '0']); assert(await eq.isHidden()); await p.keys(['+', '5']); assert.equal(await p.text('#f-sum'), '= 15.00'); await p.keys(['=']); assert.equal(await amt(), '15'); assert(await eq.isHidden());
+    await p.keys(['×', '2', '=']); assert.equal(await amt(), '30'); await p.keys(['÷', '4', '=']); assert.equal(await amt(), '7.50');
+    // A digit after it starts a new amount. An operator left at the end is dropped, and there's no total for a sum that doesn't work out.
+    await p.keys(['9', '+', '=']); assert.equal(await amt(), '9'); await p.keys(['del', '8', '4', '÷', '0']); assert(await eq.isHidden()); await p.keys(['del', '7']);
+    assert.match(await p.text('#sheet [data-act=save-tx]'), /^Add S\$12\.00$/); await p.shot('quick-equals'); await p.keys(['=']); assert.equal(await amt(), '12');
   },
   async 'adding is saved, and undo and redo are saved too'() {
     const p = await open(); await p.click('#fab'); await p.keys(['1', '2', '.', '5', '+', '2']);

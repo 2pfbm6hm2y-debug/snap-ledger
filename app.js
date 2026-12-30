@@ -2614,7 +2614,7 @@ function renderSheet() {
       <label class="field"><span>Merchant or note</span><input class="in" id="f-m" value="${esc(t ? t.m : '')}" maxlength="60" autocomplete="off" autocorrect="off" enterkeyhint="next"></label>
       ${t && t.raw ? `<p class="raw num" style="margin:-4px 0 12px">Statement: ${esc(t.raw)}</p>` : ''}
       ${t ? '' : `<div id="f-sugg"${isX || isB ? ' hidden' : ''}>${suggHtml(suggFor(''))}</div>`}
-      <div class="amt-w"><label class="field"><span>Amount</span><input class="in num amt" id="f-amt" inputmode="decimal" autocomplete="off" value="${t ? Math.abs(t.amt).toFixed(2) : ''}" placeholder="0.00"></label><output class="num" id="f-sum" for="f-amt" hidden></output></div>
+      <div class="amt-w"><label class="field"><span>Amount</span><input class="in num amt" id="f-amt" inputmode="decimal" autocomplete="off" value="${t ? Math.abs(t.amt).toFixed(2) : ''}" placeholder="0.00"></label><button type="button" class="num" id="f-sum" data-act="q-key" data-k="=" hidden></button></div>
       <div class="calc" id="f-calc" role="group" aria-label="Calculator">${[['÷', 'Divide'], ['×', 'Multiply'], ['−', 'Subtract'], ['+', 'Add'], ['=', 'Equals']].map(([o, l]) => `<button type="button" data-act="calc" data-op="${o}" aria-label="${l}">${o}</button>`).join('')}</div>
       <div class="row2 fit"><label class="field"><span>Type</span><select class="in" id="f-kind">${kindOptions(k, accts().length > 1)}</select></label>
       <label class="field" id="f-cat-w"${isX || isB ? ' hidden' : ''}><span>Category</span><select class="in" id="f-cat">${catOptionsFor(k, defCat, defDate)}</select></label></div>
@@ -2740,11 +2740,12 @@ function updateOwed() {
   n.innerHTML = isFinite(amt) && amt > 0 ? (o >= amt - 0.004 ? `None of it counts as your spending. ${esc(owerName(by))} ${by === 'work' ? 'owes' : 'owe'} you all <span class="num">${money(amt)}</span>.`
     : `Your share, <span class="num">${money(amt - o)}</span>, counts as your spending. ${esc(owerName(by))} ${by === 'work' ? 'owes' : 'owe'} you <span class="num">${money(o)}</span>.`) : 'Leave "They owe" empty if they owe all of it.';
 }
-// The calculator keys under Amount. The running total shows at the end of the box while there's a sum in it.
+// The calculator keys under Amount. The running total shows at the end of the box while there's a sum in it, and
+// tapping it is equals: the total takes the sum's place.
 function showSum() {
   const a = $('#f-amt'), o = $('#f-sum'); if (!a || !o) return;
   const r = calcSum(a.value), on = r !== null && isFinite(r);
-  o.hidden = !on; o.textContent = on ? '= ' + r.toFixed(2) : '';
+  o.hidden = !on; o.textContent = on ? '= ' + r.toFixed(2) : ''; if (on) o.setAttribute('aria-label', `Equals ${r.toFixed(2)}. Use this total`);
   a.style.paddingRight = on ? o.offsetWidth + 20 + 'px' : '';
 }
 function setAmt(v, at) {
@@ -3389,7 +3390,7 @@ function quickSheet(t) {
   const a = $('#f-amt'); a.setAttribute('inputmode', 'none'); a.placeholder = '0.00';
   const m = $('#f-m'); m.placeholder = 'Merchant or note';
   const cats2 = div('q-cat', 'chips q-row'), cards = div('q-acc', 'chips q-row'), pad = div('q-pad'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w'), by = f('#f-by');
-  pad.innerHTML = ['7', '8', '9', '÷', '×', '4', '5', '6', '−', '+', '1', '2', '3', '=', '.', '0', 'del'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : k === '=' ? 'eq' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add', '=': 'Equals' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
+  pad.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
   const aft = div('q-after'), sugg = $('#f-sugg'), raw = sh.querySelector('.raw'); aft.setAttribute('aria-live', 'polite');
   // A new entry starts on the merchant with the phone's keyboard. Picking a suggestion or tapping Next moves to the amount.
   h.after(...[f('#f-m'), raw, sugg, amtW, aft].filter(Boolean)); aft.after(cats2); cats2.after(cards);
@@ -3428,8 +3429,7 @@ document.addEventListener('keydown', e => { if (e.target.id !== 'f-m' || e.key !
 function quickKey(k) {
   const a = $('#f-amt'); let v = a.value;
   if (k === '=') {
-    const r = calcSum(v); if (r === null) return;
-    if (!isFinite(r)) return flagField('f-amt', "That sum doesn't work out. Check the amount.");
+    const r = calcSum(v); if (r === null || !isFinite(r)) return;
     v = a.dataset.eq = r % 1 ? r.toFixed(2) : String(r);
   } else if (k === 'del') v = v.slice(0, -1);
   else if ('÷×−+'.includes(k)) { v = v.replace(/[÷×−+]$/, ''); if (!v) return; v += k; }
@@ -3437,7 +3437,7 @@ function quickKey(k) {
   if (k !== '=') delete a.dataset.eq;
   a.value = v; a.dispatchEvent(new Event('input', { bubbles: true })); a.scrollLeft = 9999;
 }
-document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('#q-pad')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('#q-pad,#f-sum')) e.preventDefault(); });
 ['input', 'change', 'click'].forEach(ev => document.addEventListener(ev, () => quickSync()));
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id;
