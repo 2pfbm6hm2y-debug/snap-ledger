@@ -214,7 +214,7 @@ const tests = {
     const a = await p.text('.wr-in'); assert.match(a, /^4 Jan to 10 Jan S\$221 under Sunday went over, and your other six days covered it\./); assert.match(a, /\+21 Sun/); assert.match(a, /Your week ahead S\$\d+ left until Sunday S\$\d+ a day/);
     await p.click('[data-wr=next]');
     // By the 10th: usually 5 months at 320 and one at 370, and a budget of 403.23.
-    const b = await p.text('.wr-in'); assert.match(b, /January so far S\$61 spent S\$267 less than you usually have by the 10th, and S\$342 under your budget so far\./); assert.match(b, /January savings, projected/); await p.shot('wrap-week');
+    const b = await p.text('.wr-in'); assert.match(b, /^Daily spending, January so far S\$61 spent S\$267 less than you usually have by the 10th, and S\$342 under your budget so far\./); assert.match(b, /January savings, projected/); await p.shot('wrap-week');
     await p.click('[data-wr=done]'); assert.equal(await p.locator('.wr').count(), 0); assert.equal(await p.locator('.wr-card [data-wr=week]').count(), 0);
     assert.deepEqual((await p.saved()).settings.wraps, { week: '2027-01-04' }); assert(await p.isDisabled('#undo'));
     await p.reopen(); assert.equal(await p.locator('.wr-card [data-wr=week]').count(), 0); assert.equal(await p.locator('.wr-card [data-wr=month]').count(), 1);
@@ -226,7 +226,7 @@ const tests = {
     // An older one has nothing about the week ahead, and last week's is still marked as seen. The first week of January has four days in December.
     await p.evaluate(() => { document.getElementById('days').open = true; }); assert.match(await p.text('.wr-wks'), /^Week wraps 4–10$/); await p.click('[data-act=month][data-k="-1"]');
     await p.evaluate(() => { document.getElementById('days').open = true; }); assert.match(await p.text('.wr-wks'), /^Week wraps 30–6 7–13 14–20 21–27 28–3$/); await p.shot('week-row');
-    await p.click('.wr-wks button:nth-of-type(3)'); const b = await p.text('.wr-in'); assert.match(b, /^14 Dec to 20 Dec S\$/); assert.doesNotMatch(b, /week ahead/); await p.click('[data-wr=next]'); assert.match(await p.text('.wr-in'), /^December so far S\$.* by the 20th/); await p.click('[data-wr=done]');
+    await p.click('.wr-wks button:nth-of-type(3)'); const b = await p.text('.wr-in'); assert.match(b, /^14 Dec to 20 Dec S\$/); assert.doesNotMatch(b, /week ahead/); await p.click('[data-wr=next]'); assert.match(await p.text('.wr-in'), /^Daily spending, December so far S\$.* by the 20th/); await p.click('[data-wr=done]');
     assert.deepEqual((await p.saved()).settings.wraps, { week: '2027-01-04' });
   },
   async 'closing a wrap early keeps its row, and undo never brings a seen one back'() {

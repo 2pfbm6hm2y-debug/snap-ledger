@@ -165,7 +165,7 @@ the row goes away once you've seen the last page. If payments from that time are
 the row says so, because they'd change the figures.
 
 - **The week** (Monday to Sunday) shows which days went over your allowance, what changed most from the week
-  before, and what you can spend a day until Sunday. Its second page draws the month so far against
+  before, and what you can spend a day until Sunday. Its second page draws the month's daily spending so far, without monthly budgets or Special Spending, against
   your budget and your usual month, which is the average of up to six before it, and what the week did to
   projected savings.
 - **The month** shows what you saved against your target and which categories did it. It points out the budget

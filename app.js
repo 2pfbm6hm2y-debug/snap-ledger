@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.3.3';
+const APP_VERSION = '2.3.4';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -3619,7 +3619,7 @@ function wrWeek(mon) {
   // The month so far, by the end of that week. A week over two months goes with the one most of it was in.
   const last = ym + '-' + pad(daysIn(ym)), end = wk[6] < last ? wk[6] : last, G = wrSoFar(ym, +end.slice(8, 10)), gone = last < today, word = (d, a, b) => Math.abs(d) < 1 ? null : `<b class="${d > 0 ? 't-bad' : 't-good'}">${wrM(Math.abs(d))} ${d > 0 ? a : b}</b>`;
   const dU = G.usual && G.at - G.usual[G.day], dB = G.at - G.plan[G.day], nth = end.slice(8, 10).replace(/^0/, ''), by = gone && end === last ? '' : ` by the ${nth}${/1\d$/.test(nth) ? 'th' : ['th', 'st', 'nd', 'rd'][nth % 10] || 'th'}`;
-  const p2 = wrTop(`${esc(monthName(ym))}${gone && end === last ? '' : ' so far'}`, G.at, 'spent', `${G.usual ? `${word(dU, 'more', 'less') || 'The same'} ${Math.abs(dU) < 1 ? 'as' : 'than'} you usually have${by}, and ` : ''}${word(dB, 'over', 'under') || 'right on'} ${Math.abs(dB) < 1 ? '' : 'your '}budget${by && !G.usual ? by : gone ? '' : ' so far'}.`, { ms: 1500 }) + wrPathChart(G, { aria: `Everyday spending in ${esc(monthName(ym))} so far, against your usual month and your budget`, us: 'Usual', x: [1, 8, 15, 22, 29].filter(d => d <= G.n).map(d => [d, d]) }) + wrRows([
+  const p2 = wrTop(`Daily spending, ${esc(monthName(ym))}${gone && end === last ? '' : ' so far'}`, G.at, 'spent', `${G.usual ? `${word(dU, 'more', 'less') || 'The same'} ${Math.abs(dU) < 1 ? 'as' : 'than'} you usually have${by}, and ` : ''}${word(dB, 'over', 'under') || 'right on'} ${Math.abs(dB) < 1 ? '' : 'your '}budget${by && !G.usual ? by : gone ? '' : ' so far'}.`, { ms: 1500 }) + wrPathChart(G, { aria: `Everyday spending in ${esc(monthName(ym))} so far, against your usual month and your budget`, us: 'Usual', x: [1, 8, 15, 22, 29].filter(d => d <= G.n).map(d => [d, d]) }) + wrRows([
     atLeast('plan') && incomeOn(ym) > 0 && [`${esc(monthName(ym))} savings${gone && end === last ? '' : ', projected'}`, !tgt ? 'If the rest of the month goes to budget' : Math.abs(z - tgt) < 1 ? 'Right on target' : `${wrM(Math.abs(z - tgt))} ${z > tgt ? 'above' : 'below'} your ${wrM(tgt)} target`, wrM(z) + (Math.abs(dz) < 1 ? wrMv('', 'No change') : wrMv(dz > 0 ? 'good' : 'bad', `${dz > 0 ? 'Up' : 'Down'} ${wrM(Math.abs(dz))}`, dz > 0))]]) + wrDone;
   wrStory('week', 'Your week', [['ink', p1], ['ink', p2]], wk[0]);
 }
