@@ -13,7 +13,7 @@ color-scheme:light dark;
 --h1:#F8E9E3;--h2:#F1D3CA;--h3:#E0A99D;--h4:#B5524A;--h-ink:#6B1F20;--h4-ink:#FFF;--h1-line:transparent;
 --track:#ECE9DF;--stripe:rgb(255 255 255/.62);--chart:#5F86AC;--scrim:rgb(12 17 28/.45);--shadow:0 0 0 1px rgb(40 36 20/.06),0 4px 16px rgb(40 36 20/.03);
 --fill:#7FA5C9;--fill-good:#9BB37E;--fill-warn:#E0BA70;--fill-bad:#CA7368;--level-0:#F5F3EB;--level:#D8E1E9;--level-2:#D8E1E9;--on-level:#141413;--star:#42668A;
---bar:#CBD8E3;--bar-over:#EFBDBA;--cal-in:#F1EEE5;--cal-fill:#D3DFC0;--key:#E9ECEB;--rail:#E4E0D4;--toast-act:#A9C6E2;--on-bad:#FFF;
+--bar:#CBD8E3;--bar-over:#EBC5BA;--cal-in:#F1EEE5;--cal-fill:#D3DFC0;--key:#E9ECEB;--rail:#E4E0D4;--toast-act:#A9C6E2;--on-bad:#FFF;
 --tabh:84px;--sans:'Hanken Grotesk',system-ui,-apple-system,sans-serif;--serif:'Newsreader',Georgia,serif;--mono:var(--sans);--spring:cubic-bezier(.3,1.2,.5,1)}
 @media(prefers-color-scheme:dark){:root{
 --on-level:#FAF9F5;--c1:#3A3935;--c2:#46443F;--c3:#54524C;--c4:#605E57;--tickc:#4F779D;
@@ -23,7 +23,7 @@ color-scheme:light dark;
 --h1:#2F1D1F;--h2:#4C2829;--h3:#7A3F40;--h4:#E8918D;--h-ink:#FADEDC;--h4-ink:#2B0E0E;
 --track:#3B3935;--stripe:rgb(42 41 39/.55);--chart:#97B5D1;--scrim:rgb(0 0 0/.6);--shadow:0 0 0 1px rgb(255 255 255/.04);
 --fill:#7FA5C9;--fill-good:#8FA972;--fill-warn:#CDA253;--fill-bad:#CC7A6E;--level-0:#2F2E2B;--level:#3A5067;--level-2:#3A5067;--star:#9FBBD6;
---bar:#46535F;--bar-over:#74403F;--cal-in:#353431;--cal-fill:#475633;--key:#3A4046;--rail:#403E39;--toast-act:#42668A;--on-bad:#2B0E0E}}
+--bar:#46535F;--bar-over:#7E504A;--cal-in:#353431;--cal-fill:#475633;--key:#3A4046;--rail:#403E39;--toast-act:#42668A;--on-bad:#2B0E0E}}
 /* Newsreader draws small for its size, so both faces are scaled to the same height. */
 html{font-size-adjust:.5;font-optical-sizing:auto}input,button,select,textarea{font-size-adjust:inherit}
 body{font-weight:500;font-variant-numeric:lining-nums}
@@ -65,7 +65,7 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(110px 
 .crow{padding:14px 0;border-top:0}.crow-name{font-weight:600}.crow-st{font-size:14px}.crow-amt{font-size:13px}.bar-sub,.hbar-lab{font-size:13px}
 .save-fill,.sp-track{border-radius:8px}.sp-track{height:16px}.save-fill.net{background:var(--fill)}.lgd i.net{background:var(--fill)}
 .cal{gap:5px}.cal-d{border-radius:13px}.cal-d.in{background:var(--cal-in)}
-.trend{border-bottom:0}.tb-bar{width:26px;border-radius:9px;background:var(--bar)}.tb.cur .tb-bar{background:var(--fill)}.tb.over .tb-bar{background:var(--bar-over)}.tb.cur.over .tb-bar{background:var(--fill-bad)}
+.trend{border-bottom:0}.tb-bar{width:26px;border-radius:9px;background:var(--bar)}.tb.cur .tb-bar{background:var(--fill)}.tb.over .tb-bar{background:var(--bar-over)}.tb.cur.over .tb-bar{background:var(--fill-bad)}.tb-bud{background:var(--ink-2)}.trend-labs b{display:block;font-size:13px;font-weight:500;color:var(--ink-2);margin-top:1px}.trend-labs .cur b{font-weight:600;color:var(--ink)}
 /* cards */
 .card-tile{border:0;border-radius:24px;padding:18px;box-shadow:none;background:var(--c1)}
 .card-tile.debit{background:var(--c2)}.card-tile.wallet{background:var(--c3)}.card-tile.cash,.card-tile.other{background:var(--c4)}.card-tile .stripe{display:none}
@@ -171,3 +171,5 @@ body:not(:has(#sheet-wrap:not([hidden]))):has(#fab:not([hidden])) .toast{left:16
 
 /* Newsreader sits high in its line, so its keys and amounts are nudged down to look centred. */
 #q-pad button{padding-top:4px}.qk .in.amt{padding-top:7px}#q-after[hidden]{display:none}
+/* the day and month beside each Special Spending entry */
+.tx .sp-d{align-content:center;gap:1px;line-height:1.1;text-align:center}.sp-d b{font-size:15px;font-weight:600}.sp-d small{font-size:11px;font-weight:500;color:var(--muted)}.sp-day .sp-sub{margin-inline:18px}

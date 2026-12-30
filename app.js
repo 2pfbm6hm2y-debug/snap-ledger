@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -219,7 +219,13 @@ const addDays = (iso, k) => { const dt = new Date(iso + 'T00:00:00'); dt.setDate
 const tripOn = d => (d && spCats().filter(c => hasDates(c) && d >= c.from && d <= c.to).sort((a, b) => b.from.localeCompare(a.from))[0]) || null;
 // A trip stays in the pickers until a month after it ends, or for entries dated within it.
 const spOpen = (c, d) => !hasDates(c) || c.to >= addDays(todayISO(), -30) || (!!d && d >= c.from && d <= c.to);
-const tripRange = c => hasDates(c) ? `${fmtDate(c.from)} – ${fmtDate(c.to)}` : '';
+// A trip's dates, saying the month and year once when both ends share them: "1 – 9 Jan 2027".
+const tripRange = c => {
+  if (!hasDates(c)) return '';
+  if (c.from === c.to) return fmtDate(c.to);
+  const same = n => c.from.slice(0, n) === c.to.slice(0, n), a = fmtDate(c.from);
+  return `${same(7) ? +c.from.slice(8) : same(4) ? a.replace(/ \d{4}$/, '') : a} – ${fmtDate(c.to)}`;
+};
 /* Budgets can change over time. The first budget lives on the categories (c.budget, c.freq) and in
    settings.expIncome. Each later one is in settings.plans, sorted by start month, as { from: 'YYYY-MM',
    budgets: { catId: amount }, monthly: [catId], income }, and holds from its first month until the next
@@ -1159,24 +1165,17 @@ function calendar(ym, inSel, budgetFor, cid) {
     : 'Tap a day to see what was spent.';
   return `<div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="cal-w">${w}</span>`).join('')}${cells}</div><p class="st-note">${note}</p>`;
 }
-// Six months up to this one, with the monthly budget as a labelled dashed line. The line steps where
-// the budget changed. inSel(cat, month) picks what counts, budgetOf(month) is what it's measured against.
+// Six months up to this one. Each bar has a mark at that month's budget, and what was spent is under the month.
+// inSel(cat, month) picks what counts, budgetOf(month) is what it's measured against.
 function trendChart(ym, inSel, budgetOf) {
   const months = []; for (let k = -5; k <= 0; k++) months.push(addMonths(ym, k));
   const vals = months.map(m => { const sp = spendByCat(m); return Object.keys(sp).reduce((n, k) => n + (inSel(k, m) ? sp[k] : 0), 0); });
-  const buds = months.map(budgetOf), max = Math.max(1, ...buds, ...vals) * 1.08;
+  const buds = months.map(budgetOf), max = Math.max(1, ...buds, ...vals), at = v => (Math.max(0, v) / max * 100).toFixed(1);
   const prev = vals.slice(0, 5).filter(x => x > 0.004), avg = prev.length ? prev.reduce((n, x) => n + x, 0) / prev.length : 0;
-  const runs = [];
-  buds.forEach((b, i) => { const x = runs[runs.length - 1]; if (x && Math.abs(x.b - b) < 0.005) x.n++; else runs.push({ b, i, n: 1 }); });
-  // Columns are a sixth of the width with 8px between them, so a run's line meets the next one mid-gap.
-  const line = x => `<div class="trend-b" style="bottom:${(x.b / max * 100).toFixed(1)}%;left:${x.i ? `calc((100% + 8px) / 6 * ${x.i} - 4px)` : '0'};right:${x.i + x.n < 6 ? `calc((100% + 8px) / 6 * ${6 - x.i - x.n} - 4px)` : '0'}"><span>${x.n > 1 ? 'Budget ' : ''}${money(x.b)}</span></div>`;
-  const lines = runs.filter(x => x.b > 0).map(line).join('');
   return `<div class="trend">${months.map((m, i) => `<button class="tb${m === ym ? ' cur' : ''}${buds[i] && vals[i] > buds[i] + 0.004 ? ' over' : ''}" data-act="goto-month" data-ym="${m}" aria-label="${esc(monthLabel(m))}: ${money(vals[i])}${buds[i] ? ' of ' + money(buds[i]) : ''}">
-      <span class="tb-val" style="bottom:${(vals[i] / max * 100).toFixed(1)}%">${money(vals[i])}</span>
-      <span class="tb-bar" style="height:${(vals[i] / max * 100).toFixed(1)}%"></span></button>`).join('')}
-      ${lines ? `<div class="trend-ov" aria-hidden="true">${lines}</div>` : ''}</div>
-    <div class="trend-labs">${months.map(m => `<span class="${m === ym ? 'cur' : ''}">${esc(monthShort(m))}</span>`).join('')}</div>
-    <p class="st-note">${avg ? `Average before ${esc(monthName(ym))}: <span class="num">${money(avg)}</span> a month. ` : ''}Tap a month to see it.</p>`;
+      <span class="tb-bar" style="height:${at(vals[i])}%"></span>${buds[i] > 0 ? `<i class="tb-bud" style="bottom:${at(buds[i])}%"></i>` : ''}</button>`).join('')}</div>
+    <div class="trend-labs">${months.map((m, i) => `<span class="${m === ym ? 'cur' : ''}">${esc(monthShort(m))}<b class="num">${vals[i] >= 0.5 ? Math.round(vals[i]).toLocaleString('en-SG') : '–'}</b></span>`).join('')}</div>
+    <p class="st-note">${avg ? `Average before ${esc(monthName(ym))}: <span class="num">${money(avg)}</span> a month.` : ''}${buds.some(b => b > 0) ? ' Lines mark the budget.' : ''}</p>`;
 }
 
 // What you kept each month: income minus everything spent, outside-budget spending included.
@@ -1422,7 +1421,7 @@ function specialSheet(el, s) {
   if (byAmt) groups.forEach(g => { g.list = g.list.slice().sort((a, b) => spendAmt(b) - spendAmt(a)); });
   groups.sort((a, b) => byAmt ? b.sum - a.sum : b.list[0].d.localeCompare(a.list[0].d));
   const total = groups.reduce((n, g) => n + g.sum, 0);
-  const row = t => `<button class="tx" data-act="edit-tx" data-id="${esc(t.id)}" data-ym="${esc(ymOf(t.d))}"><span class="tx-cat">${esc(fmtDate(t.d))}</span>
+  const row = t => `<button class="tx" data-act="edit-tx" data-id="${esc(t.id)}" data-ym="${esc(ymOf(t.d))}"><span class="tx-cat sp-d"><b>${+t.d.slice(8)}</b><small>${esc(monthShort(ymOf(t.d)))}</small></span>
     <span class="tx-main"><span class="tx-m">${esc(t.m || catName(t.cat))}</span><span class="tx-acc">${owedOf(t) ? `<span class="tx-ow">${esc(owerName(t.owed.by))} owe${t.owed.by === 'work' ? 's' : ''} ${money(owedOf(t))}</span> · ` : ''}${esc(accShort(t.acc))}</span></span>
     ${owedOf(t) ? owedAmt(t) : `<span class="tx-amt">${money(spendAmt(t))}</span>`}</button>`;
   const why = s.id ? '' : atLeast('plan') ? ' It comes out of net savings, not gross savings or your target.' : atLeast('budget') ? " It isn't part of your monthly budgets." : '';
