@@ -1282,32 +1282,11 @@ function savingsSection(ym) {
       <div class="sv-cap"><span class="t-${tone}">${hit ? (saved - target > 0.5 ? `${money(saved - target)} above target` : 'On target') : `${money(target - saved)} short of target`}</span></div>`;
   }
   h += wiSlider(ym, cur);
-  // How gross savings is worked out, then straight below it, how that compares with the target.
+  // How gross savings is worked out, then straight below it, what special spending takes off.
   const everyday = round2(cur.sp - cur.special);
   h = h.replace('<!--sv-->', () => info('sv', `<p class="sv-note">${ahead
     ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced && cur.paced.varies ? 'if you spend each day\'s budget from today' : cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats(ym).length ? 'if every budget is used up' : 'so far'}, before special spending.`
     : `Income <span class="num">${money(cur.inc)}</span> − spending <span class="num">${money(everyday)}</span>, before special spending.`}</p>`));
-  if (target && ahead && !hit) {
-    // Why the projection falls short of the target, and what would make it up.
-    const sp = spendByCat(ym), b = budgetCats(ym), gap = target - saved, P = cur.paced;
-    const extra = Object.keys(sp).reduce((n, id) => n + (b.some(c => c.id === id) || isOutside(id) ? 0 : Math.max(0, sp[id])), 0);
-    let why, fix;
-    if (P) {
-      // This month: daily categories running above plan and monthly bills over budget are what today's
-      // lowered limit makes up. Spending outside the budgets has to come out of the daily limit too.
-      why = listNames([P.above.length ? `${P.above.length > 2 ? 'daily spending' : esc(listNames(P.above.map(c => c.name)))} running above plan` : '', P.overBills.length ? `${esc(listNames(P.overBills.map(c => c.name)))} going over budget` : '', extra > 0.5 ? 'spending outside your budgets' : ''].filter(Boolean));
-      // The best case: keeping to the allowance every day left. It stops at half the daily budget, so
-      // that may not close the whole gap.
-      fix = P.keepGain >= gap - 0.5 ? 'Staying within your daily allowance makes it up.'
-        : P.keepGain >= 0.5 ? `Staying within your daily allowance brings it to <span class="num">${money(saved + P.keepGain)}</span>.`
-        : `To hit the target, spend <span class="num">${money(gap)}</span> less than your daily budget allows over the rest of the month.`;
-    } else {
-      const room = b.reduce((n, c) => n + Math.max(0, c.budget - (sp[c.id] || 0)), 0), over = b.filter(c => (sp[c.id] || 0) > c.budget + 0.004);
-      why = listNames([over.length ? `${esc(listNames(over.map(c => c.name)))} going over budget` : '', extra > 0.5 ? 'spending outside your budgets' : ''].filter(Boolean));
-      fix = room < gap - 0.004 ? `Even with no more spending, you'd save <span class="num">${money(saved + room)}</span>.` : `To hit the target, spend <span class="num">${money(gap)}</span> less than your budgets allow.`;
-    }
-    h += `<p class="sv-why">${why ? `It's short because of ${why}. ` : ''}${fix}</p>`;
-  }
   // Net: what's left after special spending, the figure that matches your balances.
   h += `<div class="sv-split">${cur.special > 0.004
       ? `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(ym.slice(0, 4))}" data-ym="${esc(ym)}" data-scope="month" aria-label="See ${esc(spName)} in ${esc(monthLabel(ym))}"><span>${esc(spName)}${ym === nowYm ? ' this month' : ''}</span><span class="num">−${money(cur.special)}</span>${CHEV}</button>`
@@ -3577,17 +3556,17 @@ document.addEventListener('toggle', e => { if (e.target.id === 'days') S.daysOpe
 function wiSlider(ym, cur) {
   const P = cur.paced, left = daysIn(ym) - +todayISO().slice(8, 10); if (ym !== thisYm() || !P || left < 1) return '';
   const d0 = Math.round(P.daily0), max = Math.max(10, Math.ceil(d0 * 2 / 5) * 5);
-  return `<div class="wi"><label for="wi-r" id="wi-l">If you spend <b class="num">${money(d0)} a day</b>, your daily budget</label><input type="range" class="sl" id="wi-r" min="0" max="${max}" value="${d0}" data-d0="${d0}" data-left="${left}" data-g="${cur.gross}" data-n="${cur.saved}" data-t="${saveTarget(ym)}" style="--p:${d0 / max * 100}%"></div>`;
+  return `<div class="wi"><div class="wi-h"><label for="wi-r" id="wi-l">If you spend <b class="num">${money(d0)} a day</b></label><span id="wi-b">Your daily budget</span><button class="lnk" id="wi-x" data-act="wi-reset" aria-label="Reset to your daily budget" hidden>Reset</button></div><input type="range" class="sl" id="wi-r" min="0" max="${max}" value="${d0}" data-d0="${d0}" data-left="${left}" data-g="${cur.gross}" data-n="${cur.saved}" data-t="${saveTarget(ym)}" style="--p:${d0 / max * 100}%"></div>`;
 }
 document.addEventListener('input', e => {
   const r = e.target; if (r.id !== 'wi-r') return; const D = r.dataset, x = +r.value, sec = $('#savings'), q = s => sec.querySelector(s);
   const diff = (D.d0 - x) * D.left, g = +D.g + diff, t = +D.t, hit = t && g >= t - 0.5, tone = !t ? '' : hit ? 'good' : g < 0 ? 'bad' : 'warn'; r.style.setProperty('--p', x / r.max * 100 + '%'); moneyDp = 0;
   try {
-    $('#wi-l').innerHTML = `If you spend <b class="num">${money(x)} a day</b>${x === +D.d0 ? ', your daily budget' : ` for the last ${D.left} days`}`;
+    $('#wi-l').innerHTML = `If you spend <b class="num">${money(x)} a day</b>`;
+    $('#wi-b').hidden = x !== +D.d0; $('#wi-x').hidden = x === +D.d0;
     q('.hero-big .num').textContent = money(Math.abs(g)); q('.hero-big small').textContent = `${g < 0 ? 'gross shortfall' : 'gross savings'}, projected`; q('.hero-big').classList.toggle('t-bad', g < 0);
-    if (q('.sv-pct')) { q('.sv-pct').textContent = t && g > 0 ? Math.round(g / t * 100) + '%' : ''; q('.sv-pct').className = 'sv-pct num t-' + tone; }
     if (t) { const f = q('.track .fill'); f.style.width = Math.max(0, Math.min(100, g / t * 100)) + '%'; f.className = 'fill ' + tone; q('.sv-cap').innerHTML = `<span class="t-${tone}">${Math.abs(g - t) <= 0.5 ? 'On target' : hit ? `${money(g - t)} above target` : `${money(t - g)} short of target`}</span>`; }
-    q('.net .num').textContent = money(+D.n + diff); const w = q('.sv-why'); if (w) w.style.opacity = x === +D.d0 ? 1 : 0;
+    q('.net .num').textContent = money(+D.n + diff);
   } finally { moneyDp = null; }
 });
 
@@ -3635,6 +3614,7 @@ function preview() {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   if (b.dataset.act === 'undo') undoGo();
+  else if (b.dataset.act === 'wi-reset') { const r = $('#wi-r'); r.value = r.dataset.d0; r.dispatchEvent(new Event('input', { bubbles: true })); r.focus({ preventScroll: true }); }
   else if (b.dataset.act === 'find-open') { S.find = true; render(); const i = $('#l-q'); if (i) i.focus({ preventScroll: true }); }
   else if (b.dataset.act === 'find-close') { S.find = false; S.q = ''; render(); }
 });

@@ -80,6 +80,12 @@ const tests = {
     await p.click('#toast button'); assert(names(await p.saved()).includes('Test Bakery'));
     await p.click('#undo'); await p.reopen(); assert(!names(await p.saved()).includes('Test Bakery')); assert(await p.isDisabled('#undo'));
   },
+  async 'the savings slider resets, and nothing below it moves or disappears'() {
+    const p = await open(), all = () => p.text('#savings'), at = () => p.evaluate(() => document.querySelector('#savings .sv-split').getBoundingClientRect().top + scrollY), before = await all(), y = await at();
+    assert(await p.isHidden('#wi-x')); await p.fill('#wi-r', '70');
+    assert.match(await all(), /S\$70 a day Reset/); assert.match(await all(), /short of target/); assert.equal(await at(), y); await p.shot('slider');
+    await p.click('#wi-x'); assert.equal(await all(), before); assert.equal(await at(), y); assert(await p.isHidden('#wi-x'));
+  },
   async 'Balances are in whole dollars, and each card keeps its cents'() {
     const months = JSON.parse(JSON.stringify(F.months)); months['2026-11'].txns.push({ id: 'b1', d: '2026-11-01', type: 'adj', acc: 'bank', bal: 5000.25, amt: 0, cat: '', m: '', t: 1 }, { id: 'b2', d: '2026-11-01', type: 'adj', acc: 'visa', bal: -300.4, amt: 0, cat: '', m: '', t: 1 });
     const p = await open({ data: { ...F, months } }); await p.tab('cards'); await p.click('[data-act=nw-toggle]');

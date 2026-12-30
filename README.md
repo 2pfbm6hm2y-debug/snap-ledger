@@ -146,7 +146,8 @@ the bar marks where the budget was, and the figure beside it is still how far yo
 today's plan. Tap the month for the likely month end in dollars. Below
 it are your categories in your own order, each with one status in words, and a switch
 to see spending by card. Tap **Day by day and last six months**, or any category, to
-see each day and the months before. Slide the daily spend under Savings to see where your savings would end up. Savings leads with **gross savings**: income less everything except Special
+see each day and the months before. Slide the daily spend under Savings to see where your savings
+would end up, and tap **Reset** to go back to your daily budget. Savings leads with **gross savings**: income less everything except Special
 Spending, projected for this month and checked against your target (expected income minus
 your monthly budgets). Stick to your budgets and you hit the target, however big a one-off
 purchase is. Below it, Special Spending comes off to give **net savings**, which matches your
