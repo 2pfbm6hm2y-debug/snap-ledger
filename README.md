@@ -168,7 +168,8 @@ within them, from email, screenshots or added by hand, go under the trip, except
 and the category with weekday and weekend amounts, so meals on a trip still use your allowance.
 Bookings made earlier, like flights, you put under the trip yourself. A trip drops out of the
 pickers a month after it ends, but stays in Stats. Each trip shows what you've spent on it,
-your share only if friends are paying you back.
+your share only if friends are paying you back. To turn a trip into an ordinary category, tap it and
+then **Remove dates**. What you already put under it stays there.
 
 Set a **yearly budget** for Special Spending in the Budget tab, for this year and next. Next
 year keeps this year's amount until you give it its own. Stats then has a Special Spending section with

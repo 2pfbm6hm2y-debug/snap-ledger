@@ -177,3 +177,4 @@ body:not(:has(#sheet-wrap:not([hidden]))):has(#fab:not([hidden])) .toast{left:16
 @media(max-height:740px){.qk .in.amt{line-height:47px}.qk .amt-w .field:has(#f-amt:placeholder-shown):before{font-size:32px;line-height:47px}}#q-after[hidden]{display:none}
 /* the day and month beside each Special Spending entry */
 .tx .sp-d{align-content:center;gap:1px;line-height:1.1;text-align:center}.sp-d b{font-size:15px;font-weight:600}.sp-d small{font-size:11px;font-weight:500;color:var(--muted)}.sp-day .sp-sub{margin-inline:18px}
+.sc-clear{display:block;min-height:44px;margin:-10px 0 4px;padding:0 4px}.sc-clear[hidden]{display:none}

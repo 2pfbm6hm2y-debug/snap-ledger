@@ -1609,9 +1609,14 @@ function spSheet(el, s) {
     <label class="field"><span>Name</span><input class="in" id="sc-name" value="${esc(c ? c.name : '')}" maxlength="32" placeholder="Japan trip" autocomplete="off"></label>
     <div class="row2"><label class="field"><span>From</span><input class="in" id="sc-from" type="date" value="${esc(c && c.from || '')}"></label>
     <label class="field"><span>To</span><input class="in" id="sc-to" type="date" value="${esc(c && c.to || '')}"></label></div>
+    <button type="button" class="lnk sc-clear" id="sc-clear" data-act="sc-clear"${hasDates(c) ? '' : ' hidden'}>Remove dates</button>
     <p class="muted" style="font-size:13px;margin-top:-4px">For a trip, add its dates. Payments dated within them go under it, except monthly bills. Leave the dates empty for one-offs.</p>
     <div class="sheet-actions">${c ? `<button class="btn danger" data-act="del-cat" data-id="${esc(c.id)}">Remove</button>` : '<button class="btn" data-act="close-sheet">Cancel</button>'}<button class="btn primary" data-act="sc-save">Save</button></div>`;
 }
+// Safari on iPhone has no clear button for a date that's already filled in, so the sheet has its own.
+const scDates = () => ['#sc-from', '#sc-to'].map(id => $(id)).filter(Boolean);
+document.addEventListener('input', e => { if (e.target.id === 'sc-from' || e.target.id === 'sc-to') $('#sc-clear').hidden = !scDates().some(x => x.value); });
+function clearSpDates() { scDates().forEach(x => { x.value = ''; }); $('#sc-clear').hidden = true; $('#sheet [data-act=sc-save]').focus({ preventScroll: true }); }
 function saveSpCat() {
   const s = S.sheet, name = $('#sc-name').value.trim(), from = $('#sc-from').value, to = $('#sc-to').value;
   if (!name) return flagField('sc-name', 'Give it a name.');
@@ -3083,6 +3088,7 @@ document.addEventListener('click', e => {
       break;
     case 'sp-new': openSheet({ kind: 'spcat' }); break;
     case 'sp-edit': openSheet({ kind: 'spcat', id }); break;
+    case 'sc-clear': clearSpDates(); break;
     case 'sc-save': saveSpCat(); break;
     case 'goto-savings': { const el = document.getElementById('savings'); if (el) { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); } break; }
     case 'sp-sheet': openSheet({ kind: 'special', y: b.dataset.y, ym: b.dataset.ym, scope: b.dataset.scope, id: b.dataset.id }); break;

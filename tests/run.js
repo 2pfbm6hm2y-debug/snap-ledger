@@ -91,6 +91,15 @@ const tests = {
       assert.deepEqual(await p.$eval('#f-date', e => { const s = getComputedStyle(e); return [s.display, s.alignItems]; }), ['flex', 'center']);
     }
   },
+  async 'dates can be removed from a Special Spending category, and undone'() {
+    const p = await open(), cat = async () => (await p.saved()).settings.categories.find(c => c.id === 'trip'), was = await cat(); assert(was.from && was.to);
+    await p.tab('budget'); await p.click('[data-act=sp-edit][data-id=trip]'); await p.waitForTimeout(300); await p.shot('trip-dates'); await p.click('#sc-clear');
+    assert.equal(await p.inputValue('#sc-from') + await p.inputValue('#sc-to'), ''); assert(await p.isHidden('#sc-clear')); assert.deepEqual(await cat(), was);
+    await p.click('[data-act=sc-save]'); await p.waitForTimeout(50); const { from, to, ...rest } = was; assert.deepEqual(await cat(), rest);
+    assert.deepEqual((await p.saved())['month:2027-01'], F.months['2027-01']);
+    await p.click('[data-act=sp-edit][data-id=trip]'); assert(await p.isHidden('#sc-clear')); await p.click('#sheet [data-act=sc-save]');
+    await p.click('#undo'); await p.waitForTimeout(50); if (!(await cat()).from) { await p.click('#undo'); await p.waitForTimeout(50); } assert.deepEqual(await cat(), was);
+  },
   async 'the Special Spending bar follows its status, also when over budget'() {
     for (const [budget, k] of [[2400, 'warn'], [300, 'bad'], [90000, 'good']]) {
       const data = JSON.parse(JSON.stringify(F)); data.settings.spBudgets = { 2027: budget };
