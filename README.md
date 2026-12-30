@@ -80,7 +80,7 @@ money between your own accounts and never count as spending. Under Net, the Card
 it will be at the end of the month: income still to come, less spending still to come if
 every budget is used up.
 
-Tap **Net** to see it by day: Net at the end of each day over 3 months, the year to date (YTD) or everything (Max).
+Balances are in whole dollars, and each card keeps its cents. Tap **Net** to see it by day: Net at the end of each day over 3 months, the year to date (YTD) or everything (Max).
 A dashed line runs to where the month is projected to end, and on to the end of the year in YTD and Max. Drag along the line to see a day's figure and
 how much it changed that day. Each day counts from the latest balance you'd entered by then. Before
 a card's first balance, its figure is worked back from that balance and the entries before it.
@@ -146,7 +146,8 @@ the bar marks where the budget was, and the figure beside it is still how far yo
 today's plan. Tap the month for the likely month end in dollars. Below
 it are your categories in your own order, each with one status in words, and a switch
 to see spending by card. Tap **Day by day and last six months**, or any category, to
-see each day and the months before. Slide the daily spend under Savings to see where your savings would end up. Savings leads with **gross savings**: income less everything except Special
+see each day and the months before. Slide the daily spend under Savings to see where your savings
+would end up, and tap **Reset** to go back to your daily budget. Savings leads with **gross savings**: income less everything except Special
 Spending, projected for this month and checked against your target (expected income minus
 your monthly budgets). Stick to your budgets and you hit the target, however big a one-off
 purchase is. Below it, Special Spending comes off to give **net savings**, which matches your
@@ -220,5 +221,5 @@ next time it opens while online.
 
 - Tesseract OCR engine (tesseract.js-core) and English language data (tessdata_fast),
   Apache License 2.0. See `lib/LICENSE-tesseract-js-core.txt` and `lib/LICENSE-tessdata.txt`.
-- Plus Jakarta Sans typeface, SIL Open Font License 1.1. See `fonts/LICENSE-plus-jakarta-sans.txt`.
+- Newsreader typeface, SIL Open Font License 1.1. See `fonts/LICENSE-newsreader.txt`.
 - PDF.js by Mozilla, Apache License 2.0. See `lib/LICENSE-pdfjs.txt`.

@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1282,32 +1282,11 @@ function savingsSection(ym) {
       <div class="sv-cap"><span class="t-${tone}">${hit ? (saved - target > 0.5 ? `${money(saved - target)} above target` : 'On target') : `${money(target - saved)} short of target`}</span></div>`;
   }
   h += wiSlider(ym, cur);
-  // How gross savings is worked out, then straight below it, how that compares with the target.
+  // How gross savings is worked out, then straight below it, what special spending takes off.
   const everyday = round2(cur.sp - cur.special);
   h = h.replace('<!--sv-->', () => info('sv', `<p class="sv-note">${ahead
     ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced && cur.paced.varies ? 'if you spend each day\'s budget from today' : cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats(ym).length ? 'if every budget is used up' : 'so far'}, before special spending.`
     : `Income <span class="num">${money(cur.inc)}</span> − spending <span class="num">${money(everyday)}</span>, before special spending.`}</p>`));
-  if (target && ahead && !hit) {
-    // Why the projection falls short of the target, and what would make it up.
-    const sp = spendByCat(ym), b = budgetCats(ym), gap = target - saved, P = cur.paced;
-    const extra = Object.keys(sp).reduce((n, id) => n + (b.some(c => c.id === id) || isOutside(id) ? 0 : Math.max(0, sp[id])), 0);
-    let why, fix;
-    if (P) {
-      // This month: daily categories running above plan and monthly bills over budget are what today's
-      // lowered limit makes up. Spending outside the budgets has to come out of the daily limit too.
-      why = listNames([P.above.length ? `${P.above.length > 2 ? 'daily spending' : esc(listNames(P.above.map(c => c.name)))} running above plan` : '', P.overBills.length ? `${esc(listNames(P.overBills.map(c => c.name)))} going over budget` : '', extra > 0.5 ? 'spending outside your budgets' : ''].filter(Boolean));
-      // The best case: keeping to the allowance every day left. It stops at half the daily budget, so
-      // that may not close the whole gap.
-      fix = P.keepGain >= gap - 0.5 ? 'Staying within your daily allowance makes it up.'
-        : P.keepGain >= 0.5 ? `Staying within your daily allowance brings it to <span class="num">${money(saved + P.keepGain)}</span>.`
-        : `To hit the target, spend <span class="num">${money(gap)}</span> less than your daily budget allows over the rest of the month.`;
-    } else {
-      const room = b.reduce((n, c) => n + Math.max(0, c.budget - (sp[c.id] || 0)), 0), over = b.filter(c => (sp[c.id] || 0) > c.budget + 0.004);
-      why = listNames([over.length ? `${esc(listNames(over.map(c => c.name)))} going over budget` : '', extra > 0.5 ? 'spending outside your budgets' : ''].filter(Boolean));
-      fix = room < gap - 0.004 ? `Even with no more spending, you'd save <span class="num">${money(saved + room)}</span>.` : `To hit the target, spend <span class="num">${money(gap)}</span> less than your budgets allow.`;
-    }
-    h += `<p class="sv-why">${why ? `It's short because of ${why}. ` : ''}${fix}</p>`;
-  }
   // Net: what's left after special spending, the figure that matches your balances.
   h += `<div class="sv-split">${cur.special > 0.004
       ? `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(ym.slice(0, 4))}" data-ym="${esc(ym)}" data-scope="month" aria-label="See ${esc(spName)} in ${esc(monthLabel(ym))}"><span>${esc(spName)}${ym === nowYm ? ' this month' : ''}</span><span class="num">−${money(cur.special)}</span>${CHEV}</button>`
@@ -1758,10 +1737,10 @@ function netChart() {
 // The line above the chart: the change over the range, or the day you're on and its change.
 function nwRead(i) {
   const N = S.nw; if (!N) return '';
-  const pts = N.pts, last = pts.length - 1, tag = (d, tail) => Math.abs(d) < 0.005 ? `no change ${tail}` : `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d))}</span> ${tail}`;
+  const pts = N.pts, last = pts.length - 1, tag = (d, tail) => Math.abs(d) < 0.5 ? `no change ${tail}` : `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d), 0)}</span> ${tail}`;
   if (i === undefined) return tag(pts[last].v - pts[0].v, `since ${esc(fmtDate(pts[0].d))}`);
   if (i > last) { const e = N.ends[i - last - 1]; return `<b class="num">${money(e.v, 0)}</b> ${esc(e.l)}, projected`; }
-  return `<b class="num">${money(pts[i].v)}</b> ${esc(i === last ? 'Today' : dayLabel(pts[i].d))}${i ? ' · ' + tag(pts[i].v - pts[i - 1].v, 'that day') : ''}`;
+  return `<b class="num">${money(pts[i].v, 0)}</b> ${esc(i === last ? 'Today' : dayLabel(pts[i].d))}${i ? ' · ' + tag(pts[i].v - pts[i - 1].v, 'that day') : ''}`;
 }
 function nwScrub(plot, clientX) {
   const N = S.nw, read = $('#nw-read'), hair = $('#nw-hair'), cur = $('#nw-cur'); if (!N || !read) return;
@@ -1797,10 +1776,10 @@ function vCards() {
     const net = assets + toYou - owed;
     h += `<section class="sec"><div class="sec-h"><h2>Balances${iBtn('bal')}</h2></div>
       <div class="bal-sum">
-        <div><span>In your accounts</span><span class="num">${money(assets)}</span></div>
-        ${toYou > 0.004 ? `<div><span>Owed to you</span><span class="num">${money(toYou)}</span></div>` : ''}
-        <div><span>Owed on cards</span><span class="num">${money(owed)}</span></div>
-        <button class="net nw-tog" data-act="nw-toggle" aria-expanded="${!!S.nwOpen}"><span>Net${S.nwOpen ? ICON.up : ICON.down}</span><span class="num${net < 0 ? ' t-bad' : ''}">${money(net)}</span></button>
+        <div><span>In your accounts</span><span class="num">${money(assets, 0)}</span></div>
+        ${toYou > 0.004 ? `<div><span>Owed to you</span><span class="num">${money(toYou, 0)}</span></div>` : ''}
+        <div><span>Owed on cards</span><span class="num">${money(owed, 0)}</span></div>
+        <button class="net nw-tog" data-act="nw-toggle" aria-expanded="${!!S.nwOpen}"><span>Net${S.nwOpen ? ICON.up : ICON.down}</span><span class="num${net < 0 ? ' t-bad' : ''}">${money(net, 0)}</span></button>
         ${S.nwOpen ? `<div class="nw-box">${netChart()}</div>` : ''}
         ${(() => {
           const E = monthEndNet(net), YE = yearEndNet(E), untracked = accts().some(a => !bals[a.id] && monthTx(E.ym).some(t => t.acc === a.id || t.to === a.id));
@@ -2899,7 +2878,7 @@ const BUNNY_SVG = `<svg class="bunny" viewBox="0 0 120 140" width="104" height="
 </svg>`;
 // Confetti pieces for a burst, flying mostly up and outwards, starting after `at` ms.
 function confettiBits(at, n) {
-  const colors = ['var(--accent)', '#FF8FAB', '#F2C14E', '#52C48E', '#9B8CFF', '#FF9F5A'], shapes = ['dot', 'bar', 'star'];
+  const colors = ['#2E4763', '#86A0B9', '#D3DEE8', '#8FBFA5', '#17191E'], shapes = ['dot', 'bar', 'star'];
   let bits = '';
   for (let i = 0; i < n; i++) {
     const a = (-172 + i * (164 / (n - 1)) + (Math.random() * 10 - 5)) * Math.PI / 180, d = 58 + Math.random() * 44;
@@ -2923,7 +2902,7 @@ function celebrate(info, fallback) {
 // The bunny leaps from the bottom of the screen and out the top in under a second, leaving a few
 // sparkles where it passed. The pill says what was added.
 function bunnySweep(label, fallback) {
-  const colors = ['#F2C14E', '#FF8FAB', 'var(--accent)', '#52C48E', '#9B8CFF', '#FF9F5A', '#F2C14E'];
+  const colors = ['#2E4763', '#86A0B9', '#D3DEE8', '#8FBFA5', '#17191E'];
   // [height on screen, sideways offset, when the bunny passes (ms)]
   const stars = [[86, -34, 260], [76, 38, 320], [64, -26, 370], [52, 32, 420], [40, -36, 470], [28, 26, 520], [16, -22, 575]]
     .map(([y, x, t], i) => `<i class="sw-star" style="top:${y}%;margin-left:${x}px;animation-delay:${t}ms;--c:${colors[i]}"></i>`).join('');
@@ -2949,7 +2928,7 @@ function bunnyHop(label, fallback) {
 // fades up. Closes by itself, or on any tap.
 const OK_BUNNY = 'img/bunny.webp';
 function splashBits(at) {
-  const colors = ['#5BC0F8', '#2F9BE8', '#8FD6FF', '#1E7FD0', '#B4E7FF'];
+  const colors = ['#86A0B9', '#46627F', '#AFBDCC', '#2E4763', '#D0D9E2'];
   let bits = '';
   for (let i = 0; i < 12; i++) {
     const a = (-165 + i * (150 / 11) + (Math.random() * 10 - 5)) * Math.PI / 180, d = 52 + Math.random() * 40, z = 4 + Math.round(Math.random() * 5);
@@ -2959,7 +2938,7 @@ function splashBits(at) {
 }
 // Confetti bursting out all round from the middle of the ring.
 function burstBits(at) {
-  const colors = ['#F2C14E', '#FF8FAB', 'var(--accent)', '#52C48E', '#9B8CFF', '#FF9F5A'];
+  const colors = ['#2E4763', '#86A0B9', '#D3DEE8', '#8FBFA5', '#17191E'];
   let bits = '';
   for (let i = 0; i < 18; i++) {
     const a = (i * 20 + Math.random() * 12) * Math.PI / 180, d = 112 + Math.random() * 34, z = 5 + Math.round(Math.random() * 4);
@@ -3326,16 +3305,16 @@ document.addEventListener('paste', e => {
 /* ---------- boot ---------- */
 /* The level on Stats: how much of today's allowance is left. It settles after each change. */
 {
-const W=354,H=250,still=matchMedia('(prefers-reduced-motion:reduce)');
+const W=354,H=148,still=matchMedia('(prefers-reduced-motion:reduce)');
 let y=0,v=0,amp=0,ph=0,to=0,raf=0;
 const draw=()=>{const a=document.getElementById('lvA');if(!a)return false;const t=H-y;let p=`M0 ${H}V${t.toFixed(1)}`;
   for(let x=0;x<=W+8;x+=8)p+=`L${x} ${(t+Math.sin(x/38+ph)*amp+Math.sin(x/21-ph*1.4)*amp*.4).toFixed(1)}`;p+=`V${H}Z`;a.setAttribute('d',p);document.getElementById('lvB').setAttribute('d',p);return true};
-const tick=()=>{raf=0;v=(v+(to-y)*.045)*.86;y+=v;amp=Math.min(15,Math.max(amp*.965,Math.abs(v)*1.5));ph+=.13;const end=Math.abs(to-y)<.2&&Math.abs(v)<.05&&amp<.35;if(end){y=to;amp=0}if(draw()&&!end)raf=requestAnimationFrame(tick)};
+const tick=()=>{raf=0;v=(v+(to-y)*.045)*.86;y+=v;amp=Math.min(9,Math.max(amp*.965,Math.abs(v)*1.5));ph+=.13;const end=Math.abs(to-y)<.2&&Math.abs(v)<.05&&amp<.35;if(end){y=to;amp=0}if(draw()&&!end)raf=requestAnimationFrame(tick)};
 const go=()=>{if(still.matches){y=to;amp=0;draw()}else if(!raf)raf=requestAnimationFrame(tick)};
-const texts=(f,o)=>`<g fill="${f}"><text x="18" y="34" font-size="16" font-weight="600">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="34" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-58}" font-size="96" font-weight="600" letter-spacing="-6"><tspan font-size="36" letter-spacing="-1.5" dy="-35">${o.cur}</tspan><tspan dy="35" dx="4">${o.big}</tspan></text><text x="18" y="${H-22}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-22}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
+const texts=(f,o)=>`<g fill="${f}"><text x="18" y="30" font-size="16" font-weight="600">${o.over?'Over today':'Left today'}</text><text x="${W-18}" y="30" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-46}" font-size="64" font-weight="400" letter-spacing="-1.5"><tspan font-size="26" letter-spacing="-.3" dy="-20">${o.cur}</tspan><tspan dy="20" dx="3">${o.big}</tspan></text><text x="18" y="${H-18}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-18}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
 window.levelHtml=o=>{to=H*Math.max(0,Math.min(1,o.left));queueMicrotask(()=>{draw();go()});
-return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}, ${o.spent}"><svg viewBox="0 0 ${W} ${H}" font-family="Plus Jakarta Sans,system-ui,sans-serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#A9B4FA"/><stop offset=".35" stop-color="#C3A6F3"/><stop offset=".68" stop-color="#EFA0CC"/><stop offset="1" stop-color="#F9BE95"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--ink)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('#15131F',o)}</g></svg></div>`};
-document.addEventListener('click',e=>{if(e.target.closest('#liq')){v+=to>40?-8:5;amp=11;go()}});
+return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}, ${o.spent}"><svg viewBox="0 0 ${W} ${H}" font-family="Newsreader,Georgia,serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--level-2)"/><stop offset="1" style="stop-color:var(--level)"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--on-level)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('var(--on-level)',o)}</g></svg></div>`};
+document.addEventListener('click',e=>{if(e.target.closest('#liq')){v+=to>24?-5:3;amp=7;go()}});
 }
 /* ---------- category icons ----------
    Drawn for the built-in categories. Ones you add get an icon from their name where it's clear, else a tag. */
@@ -3577,17 +3556,17 @@ document.addEventListener('toggle', e => { if (e.target.id === 'days') S.daysOpe
 function wiSlider(ym, cur) {
   const P = cur.paced, left = daysIn(ym) - +todayISO().slice(8, 10); if (ym !== thisYm() || !P || left < 1) return '';
   const d0 = Math.round(P.daily0), max = Math.max(10, Math.ceil(d0 * 2 / 5) * 5);
-  return `<div class="wi"><label for="wi-r" id="wi-l">If you spend <b class="num">${money(d0)} a day</b>, your daily budget</label><input type="range" class="sl" id="wi-r" min="0" max="${max}" value="${d0}" data-d0="${d0}" data-left="${left}" data-g="${cur.gross}" data-n="${cur.saved}" data-t="${saveTarget(ym)}" style="--p:${d0 / max * 100}%"></div>`;
+  return `<div class="wi"><div class="wi-h"><label for="wi-r" id="wi-l">If you spend <b class="num">${money(d0)} a day</b></label><span id="wi-b">Your daily budget</span><button class="lnk" id="wi-x" data-act="wi-reset" aria-label="Reset to your daily budget" hidden>Reset</button></div><input type="range" class="sl" id="wi-r" min="0" max="${max}" value="${d0}" data-d0="${d0}" data-left="${left}" data-g="${cur.gross}" data-n="${cur.saved}" data-t="${saveTarget(ym)}" style="--p:${d0 / max * 100}%"></div>`;
 }
 document.addEventListener('input', e => {
   const r = e.target; if (r.id !== 'wi-r') return; const D = r.dataset, x = +r.value, sec = $('#savings'), q = s => sec.querySelector(s);
   const diff = (D.d0 - x) * D.left, g = +D.g + diff, t = +D.t, hit = t && g >= t - 0.5, tone = !t ? '' : hit ? 'good' : g < 0 ? 'bad' : 'warn'; r.style.setProperty('--p', x / r.max * 100 + '%'); moneyDp = 0;
   try {
-    $('#wi-l').innerHTML = `If you spend <b class="num">${money(x)} a day</b>${x === +D.d0 ? ', your daily budget' : ` for the last ${D.left} days`}`;
+    $('#wi-l').innerHTML = `If you spend <b class="num">${money(x)} a day</b>`;
+    $('#wi-b').hidden = x !== +D.d0; $('#wi-x').hidden = x === +D.d0;
     q('.hero-big .num').textContent = money(Math.abs(g)); q('.hero-big small').textContent = `${g < 0 ? 'gross shortfall' : 'gross savings'}, projected`; q('.hero-big').classList.toggle('t-bad', g < 0);
-    if (q('.sv-pct')) { q('.sv-pct').textContent = t && g > 0 ? Math.round(g / t * 100) + '%' : ''; q('.sv-pct').className = 'sv-pct num t-' + tone; }
     if (t) { const f = q('.track .fill'); f.style.width = Math.max(0, Math.min(100, g / t * 100)) + '%'; f.className = 'fill ' + tone; q('.sv-cap').innerHTML = `<span class="t-${tone}">${Math.abs(g - t) <= 0.5 ? 'On target' : hit ? `${money(g - t)} above target` : `${money(t - g)} short of target`}</span>`; }
-    q('.net .num').textContent = money(+D.n + diff); const w = q('.sv-why'); if (w) w.style.opacity = x === +D.d0 ? 1 : 0;
+    q('.net .num').textContent = money(+D.n + diff);
   } finally { moneyDp = null; }
 });
 
@@ -3635,6 +3614,7 @@ function preview() {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   if (b.dataset.act === 'undo') undoGo();
+  else if (b.dataset.act === 'wi-reset') { const r = $('#wi-r'); r.value = r.dataset.d0; r.dispatchEvent(new Event('input', { bubbles: true })); r.focus({ preventScroll: true }); }
   else if (b.dataset.act === 'find-open') { S.find = true; render(); const i = $('#l-q'); if (i) i.focus({ preventScroll: true }); }
   else if (b.dataset.act === 'find-close') { S.find = false; S.q = ''; render(); }
 });

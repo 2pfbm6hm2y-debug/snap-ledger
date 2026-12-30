@@ -80,6 +80,17 @@ const tests = {
     await p.click('#toast button'); assert(names(await p.saved()).includes('Test Bakery'));
     await p.click('#undo'); await p.reopen(); assert(!names(await p.saved()).includes('Test Bakery')); assert(await p.isDisabled('#undo'));
   },
+  async 'the savings slider resets, and nothing below it moves or disappears'() {
+    const p = await open(), all = () => p.text('#savings'), at = () => p.evaluate(() => document.querySelector('#savings .sv-split').getBoundingClientRect().top + scrollY), before = await all(), y = await at();
+    assert(await p.isHidden('#wi-x')); await p.fill('#wi-r', '70');
+    assert.match(await all(), /S\$70 a day Reset/); assert.match(await all(), /short of target/); assert.equal(await at(), y); await p.shot('slider');
+    await p.click('#wi-x'); assert.equal(await all(), before); assert.equal(await at(), y); assert(await p.isHidden('#wi-x'));
+  },
+  async 'Balances are in whole dollars, and each card keeps its cents'() {
+    const months = JSON.parse(JSON.stringify(F.months)); months['2026-11'].txns.push({ id: 'b1', d: '2026-11-01', type: 'adj', acc: 'bank', bal: 5000.25, amt: 0, cat: '', m: '', t: 1 }, { id: 'b2', d: '2026-11-01', type: 'adj', acc: 'visa', bal: -300.4, amt: 0, cat: '', m: '', t: 1 });
+    const p = await open({ data: { ...F, months } }); await p.tab('cards'); await p.click('[data-act=nw-toggle]');
+    const t = await p.text('.sec:has(.bal-sum)'); assert.match(t, /In your accounts S\$[\d,]+ /); assert(!/\d\.\d\d/.test(t), t); assert.match(await p.text('.card-tile >> nth=0'), /\d\.\d\d/);
+  },
   async 'deleting can be undone, in the right month'() {
     const p = await open(); await p.tab('ledger'); await p.click('[data-act=find-open]'); await p.fill('#l-q', 'paper'); await p.click('.tx'); await p.click('#sheet [data-act=del-tx]'); await p.waitForTimeout(50);
     assert.deepEqual(names(await p.saved(), '2026-12'), ['Noodle Bar', 'Salary']); assert.match(await p.text('#toast'), /Deleted Paper Shop/);
@@ -137,9 +148,9 @@ const tests = {
     await p.locator('#sheet .btn.primary').first().click(); await p.waitForTimeout(200); await p.shot('welcome-end');
   },
   async 'works offline, with its font and styles'() {
-    const p = await open({ sw: true }); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async () => { const k = (await caches.keys()).find(x => x.includes('-app-')); return k && await (await caches.open(k)).match('./fonts/plus-jakarta-sans.woff2'); }, null, { timeout: 20000 });
+    const p = await open({ sw: true }); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async () => { const k = (await caches.keys()).find(x => x.includes('-app-')); return k && await (await caches.open(k)).match('./fonts/newsreader.woff2'); }, null, { timeout: 20000 });
     await p.waitForTimeout(500); await new Promise(r => { server.close(r); server.closeAllConnections(); });
-    try { await p.reload(); await p.waitForSelector('#liq'); assert(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px "Plus Jakarta Sans"') && getComputedStyle(document.body).getPropertyValue('--bg').trim() === '#ECECF1'; })); }
+    try { await p.reload(); await p.waitForSelector('#liq'); assert(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px "Newsreader"') && getComputedStyle(document.body).getPropertyValue('--bg').trim() === '#F5F4F1'; })); }
     finally { await new Promise(r => server.listen(+new URL(base).port, r)); }
   }
 };
