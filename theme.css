@@ -1,28 +1,30 @@
-/* Snap Ledger's look: warm paper neutrals, ink, a little slate blue and one serif, Newsreader, on every screen.
+/* Snap Ledger's look: ivory and warm greys, one clay accent, a serif for titles and large figures and
+   a sans for everything else.
    Light green, amber and light red are kept for how you're doing against plan. Loaded after the layout
    styles in index.html, so a rule here wins. */
+@font-face{font-family:'Hanken Grotesk';font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/hanken-grotesk.woff2) format('woff2')}
 @font-face{font-family:'Newsreader';font-style:normal;font-display:swap;font-weight:200 800;src:url(fonts/newsreader.woff2) format('woff2')}
 :root{
---c1:#1D2530;--c2:#3C5269;--c3:#5A6672;--c4:#737B83;--tickc:#2E4763;
+--c1:#1F1E1D;--c2:#3D3D3A;--c3:#5E5D59;--c4:#6E6D67;--tickc:#BA5838;
 color-scheme:light dark;
---bg:#F5F4F1;--surface:#FFF;--surface-2:#F4F3EF;--line:#E9E7E1;--ink:#17191E;--ink-2:#464950;--muted:#676A71;
---accent:#2E4763;--accent-ink:#FFF;--accent-soft:#E8EDF2;--accent-mid:#AFBDCC;
---good:#23714F;--good-soft:#E0F2E8;--warn:#83560F;--warn-soft:#F8EFDC;--warn-fill:#D9B36A;--bad:#A8383A;--bad-soft:#FAE7E6;
---h1:#FBEAE9;--h2:#F6D3D1;--h3:#EBABA8;--h4:#C9615F;--h-ink:#6B1F20;--h4-ink:#FFF;--h1-line:transparent;
---track:#ECEAE4;--stripe:rgb(255 255 255/.62);--chart:#46627F;--scrim:rgb(12 17 28/.45);--shadow:0 0 0 1px rgb(40 36 26/.05),0 6px 18px rgb(40 36 26/.03);
---fill:#46627F;--fill-good:#8FBFA5;--fill-warn:#DDBB7C;--fill-bad:#DB928D;--level-0:#F4F3EF;--level:#D3DEE8;--level-2:#D3DEE8;--on-level:#17191E;--star:#2E4763;
---bar:#D0D9E2;--bar-over:#EFBDBA;--cal-in:#EFEDE8;--cal-fill:#CCE3D6;--key:#E9EDF1;--rail:#E3E1DA;--toast-act:#A7B8D8;--on-bad:#FFF;
---tabh:84px;--sans:'Newsreader',Georgia,serif;--mono:var(--sans);--spring:cubic-bezier(.3,1.2,.5,1)}
+--bg:#FAF9F5;--surface:#FFF;--surface-2:#F4F2EA;--line:#EAE7DD;--ink:#141413;--ink-2:#3D3D3A;--muted:#6C6A64;
+--accent:#BA5838;--accent-ink:#FFF;--accent-soft:#F3ECDF;--accent-mid:#E0B29D;
+--good:#4C6B33;--good-soft:#E9EFDD;--warn:#80590F;--warn-soft:#F8EFD9;--warn-fill:#DDB566;--bad:#A12F3B;--bad-soft:#F7E6DF;
+--h1:#F8E9E3;--h2:#F1D3CA;--h3:#E0A99D;--h4:#B5524A;--h-ink:#6B1F20;--h4-ink:#FFF;--h1-line:transparent;
+--track:#ECE9DF;--stripe:rgb(255 255 255/.62);--chart:#4A4944;--scrim:rgb(12 17 28/.45);--shadow:0 0 0 1px rgb(40 36 20/.06),0 4px 16px rgb(40 36 20/.03);
+--fill:#A9A69A;--fill-good:#9BB37E;--fill-warn:#E0BA70;--fill-bad:#CA7368;--level-0:#F5F3EB;--level:#E6E1D3;--level-2:#E6E1D3;--on-level:#141413;--star:#C4674A;
+--bar:#DAD6C9;--bar-over:#EFBDBA;--cal-in:#F1EEE5;--cal-fill:#D3DFC0;--key:#ECE8DC;--rail:#E4E0D4;--toast-act:#E8A78D;--on-bad:#FFF;
+--tabh:84px;--sans:'Hanken Grotesk',system-ui,-apple-system,sans-serif;--serif:'Newsreader',Georgia,serif;--mono:var(--sans);--spring:cubic-bezier(.3,1.2,.5,1)}
 @media(prefers-color-scheme:dark){:root{
---on-level:#F1F0EC;--c1:#2B3643;--c2:#3C5269;--c3:#4B5661;--c4:#5A6168;--tickc:#4A6B8C;
---bg:#101113;--surface:#1A1C1F;--surface-2:#25282C;--line:#2D3034;--ink:#F1F0EC;--ink-2:#C8C8C5;--muted:#9FA1A3;
---accent:#B7C8D9;--accent-ink:#16202B;--accent-soft:#26313D;--accent-mid:#4A6077;
---good:#94D3B3;--good-soft:#16301F;--warn:#E0B96F;--warn-soft:#30260F;--warn-fill:#B98C3C;--bad:#F0A19D;--bad-soft:#3A1D1E;
+--on-level:#FAF9F5;--c1:#3A3935;--c2:#46443F;--c3:#54524C;--c4:#605E57;--tickc:#C4674A;
+--bg:#1F1E1D;--surface:#2A2927;--surface-2:#353431;--line:#3C3A36;--ink:#FAF9F5;--ink-2:#CFCDC4;--muted:#A6A39A;
+--accent:#DE8566;--accent-ink:#1F1410;--accent-soft:#432D24;--accent-mid:#8A5542;
+--good:#B0C98F;--good-soft:#2C3621;--warn:#E3BC72;--warn-soft:#3B2F18;--warn-fill:#B98C3C;--bad:#EDA0A0;--bad-soft:#452626;
 --h1:#2F1D1F;--h2:#4C2829;--h3:#7A3F40;--h4:#E8918D;--h-ink:#FADEDC;--h4-ink:#2B0E0E;
---track:#2C2F33;--stripe:rgb(26 28 31/.55);--chart:#93ACC4;--scrim:rgb(0 0 0/.6);--shadow:0 0 0 1px rgb(255 255 255/.04);
---fill:#86A0B9;--fill-good:#78B596;--fill-warn:#C99B4B;--fill-bad:#D67C78;--level-0:#22262B;--level:#364B60;--level-2:#364B60;--star:#B7C8D9;
---bar:#3D4853;--bar-over:#74403F;--cal-in:#282B2F;--cal-fill:#2D5844;--key:#2A333D;--rail:#303338;--toast-act:#2E4763;--on-bad:#2B0E0E}}
-/* Newsreader draws small for its size, so everything is scaled to the height of a typical sans. */
+--track:#3B3935;--stripe:rgb(42 41 39/.55);--chart:#CFCDC4;--scrim:rgb(0 0 0/.6);--shadow:0 0 0 1px rgb(255 255 255/.04);
+--fill:#8F8C82;--fill-good:#8FA972;--fill-warn:#CDA253;--fill-bad:#CC7A6E;--level-0:#2F2E2B;--level:#4A4842;--level-2:#4A4842;--star:#DE8566;
+--bar:#4C4A44;--bar-over:#74403F;--cal-in:#353431;--cal-fill:#475633;--key:#403E39;--rail:#403E39;--toast-act:#B8573A;--on-bad:#2B0E0E}}
+/* Newsreader draws small for its size, so both faces are scaled to the same height. */
 html{font-size-adjust:.5;font-optical-sizing:auto}input,button,select,textarea{font-size-adjust:inherit}
 body{font-weight:500;font-variant-numeric:lining-nums}
 .num,.fig .v,.tx-amt,.ct-amt,.rv-amt .in,.sm-num{letter-spacing:-.02em;font-weight:600}
@@ -145,7 +147,7 @@ body:not(:has(#sheet-wrap:not([hidden]))):has(#fab:not([hidden])) .toast{left:16
 .field.scan-acc{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 0}.scan-acc>span{margin:0;flex:none}.scan-acc .in{width:206px;min-width:0;flex:0 1 auto}
 .bg-row.inc{border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:6px}
 .set-g{background:var(--surface);border-radius:22px;margin-bottom:10px;padding:0 16px}.set-g>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:56px;font-size:16px}.set-g>summary b{flex:1;font-weight:600}.set-g>summary small{font-size:13px;color:var(--muted)}.set-g .chev{transition:transform .2s}.set-g[open]>summary .chev{transform:rotate(90deg)}.set-g>div{padding-bottom:16px}.set-g :is(.in,.btn:not(.primary,.danger,.ghost),.mv){background-color:var(--surface-2)}
-.hero{position:relative}.ib-t{position:absolute;left:104px;top:4px;z-index:2}.ib-t .ib{margin:0}.bg-sum small:empty{display:none}.hero .ib-b{margin-top:14px}
+.hero{position:relative}.ib-t{position:absolute;left:108px;top:4px;z-index:2}.ib-t .ib{margin:0}.bg-sum small:empty{display:none}.hero .ib-b{margin-top:14px}
 /* ---------- filters and search ---------- */
 .f-top{display:flex;gap:8px;align-items:flex-start;margin-right:-18px}.f-top .chips{flex:1;min-width:0;margin:0;padding-right:18px}
 #l-body>.chips,#l-body>.f-top{margin-bottom:10px}#l-body .chips{padding-block:0}#l-body>.chips{margin-bottom:14px}
@@ -158,14 +160,14 @@ body:not(:has(#sheet-wrap:not([hidden]))):has(#fab:not([hidden])) .toast{left:16
 @media(max-width:374px){.fig{padding-inline:9px 4px}.fig .v{font-size:15px}}
 .tabs-in{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 .hero>.hero-top:first-child{padding-top:18px}
-/* ---------- type: one serif, lighter as it gets larger ---------- */
-.month-lab,.top-title,.sheet h2,.ok-title,.hero-big .num,.bal-sum .net .num,.ct-amt,.bg-sum b,.spf .num,.in.amt,.qk .in.amt{font-weight:500;letter-spacing:-.015em;font-variant-numeric:lining-nums}
-.month-lab,.top-title{font-size:21px}.sheet h2{font-size:26px}.hero-big .num{font-size:46px;font-weight:400}.bal-sum .net .num{font-size:31px;font-weight:400}.ct-amt{font-size:27px;font-weight:400}.bg-sum b{font-size:25px}.spf .num{font-size:29px;font-weight:400}.ok-title{font-size:30px}
+/* ---------- type: the serif is for titles and large figures ---------- */
+.month-lab,.top-title,.sheet h2,.ok-title,.hero-big .num,.bal-sum .net .num,.ct-amt,.bg-sum b,.spf .num,.in.amt,.qk .in.amt,.sec-h h2,.st-sec h3,.hero-k,#q-pad button{font-family:var(--serif);font-weight:500;letter-spacing:-.015em;font-variant-numeric:lining-nums}
+.month-lab,.top-title{font-size:21px}.sheet h2{font-size:26px}.sec-h h2,.st-sec h3,.hero-k{font-size:18px!important;font-weight:500}.hero-big .num{font-size:46px;font-weight:400}.bal-sum .net .num{font-size:31px;font-weight:400}.ct-amt{font-size:27px;font-weight:400}.bg-sum b{font-size:25px}.spf .num{font-size:29px;font-weight:400}.ok-title{font-size:30px}
 @media(max-width:380px){.ct-amt{font-size:23px}}
 .num,.fig .v,.tx-amt{letter-spacing:-.01em}.tab{letter-spacing:-.01em}
 .tab.scan:not(.on) .disc{background:var(--accent-soft);color:var(--accent)}.bdg{background:var(--accent);color:var(--accent-ink)}.tab.scan.on .disc .bdg{background:var(--accent-mid);color:#141A26}
 .num,.fig .v,.tx-amt,.rv-amt .in,.sm-num{font-weight:500}.spf-k{margin-bottom:3px}
 .track.lg .fill.fill.proj{background-image:repeating-linear-gradient(135deg,var(--stripe) 0 3px,transparent 3px 7px);opacity:.7}
 
-/* Newsreader sits high in its line, so labels in pills are nudged down to look centred. */
-.btn,.chip,.seg button,.pill,#q-pad button{padding-top:4px}.in:not(textarea){padding-top:3px}.qk .in.amt{padding-top:7px}#q-after[hidden]{display:none}
+/* Newsreader sits high in its line, so its keys and amounts are nudged down to look centred. */
+#q-pad button{padding-top:4px}.qk .in.amt{padding-top:7px}#q-after[hidden]{display:none}
