@@ -87,9 +87,10 @@ a card's first balance, its figure is worked back from that balance and the entr
 
 ## Adding an entry
 
-Tap **+** and type the amount on the keypad. It has ÷ × − + for quick sums like `12.50+8.20`, with multiply and divide
-done first, so `10+5×2` is 20. Then tap a category and a card. Your most used categories come first. A line under the
-amount shows what the entry leaves you for today. **Split it or get paid back** records someone else's share.
+Tap **+** and type the amount on the keypad, then fill in the merchant just above it. The keypad has ÷ × − + for quick
+sums like `12.50+8.20`, with multiply and divide done first, so `10+5×2` is 20. Then tap a category and a card. Your most
+used categories come first. A line under the amount shows what the entry leaves you for today. **Split it or get paid
+back** records someone else's share.
 
 ## Paid for work or friends
 
@@ -167,7 +168,8 @@ within them, from email, screenshots or added by hand, go under the trip, except
 and the category with weekday and weekend amounts, so meals on a trip still use your allowance.
 Bookings made earlier, like flights, you put under the trip yourself. A trip drops out of the
 pickers a month after it ends, but stays in Stats. Each trip shows what you've spent on it,
-your share only if friends are paying you back.
+your share only if friends are paying you back. To turn a trip into an ordinary category, tap it and
+then **Remove dates**. What you already put under it stays there.
 
 Set a **yearly budget** for Special Spending in the Budget tab, for this year and next. Next
 year keeps this year's amount until you give it its own. Stats then has a Special Spending section with

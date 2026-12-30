@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.2.2';
+const APP_VERSION = '2.2.3';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1609,9 +1609,14 @@ function spSheet(el, s) {
     <label class="field"><span>Name</span><input class="in" id="sc-name" value="${esc(c ? c.name : '')}" maxlength="32" placeholder="Japan trip" autocomplete="off"></label>
     <div class="row2"><label class="field"><span>From</span><input class="in" id="sc-from" type="date" value="${esc(c && c.from || '')}"></label>
     <label class="field"><span>To</span><input class="in" id="sc-to" type="date" value="${esc(c && c.to || '')}"></label></div>
+    <button type="button" class="lnk sc-clear" id="sc-clear" data-act="sc-clear"${hasDates(c) ? '' : ' hidden'}>Remove dates</button>
     <p class="muted" style="font-size:13px;margin-top:-4px">For a trip, add its dates. Payments dated within them go under it, except monthly bills. Leave the dates empty for one-offs.</p>
     <div class="sheet-actions">${c ? `<button class="btn danger" data-act="del-cat" data-id="${esc(c.id)}">Remove</button>` : '<button class="btn" data-act="close-sheet">Cancel</button>'}<button class="btn primary" data-act="sc-save">Save</button></div>`;
 }
+// Safari on iPhone has no clear button for a date that's already filled in, so the sheet has its own.
+const scDates = () => ['#sc-from', '#sc-to'].map(id => $(id)).filter(Boolean);
+document.addEventListener('input', e => { if (e.target.id === 'sc-from' || e.target.id === 'sc-to') $('#sc-clear').hidden = !scDates().some(x => x.value); });
+function clearSpDates() { scDates().forEach(x => { x.value = ''; }); $('#sc-clear').hidden = true; $('#sheet [data-act=sc-save]').focus({ preventScroll: true }); }
 function saveSpCat() {
   const s = S.sheet, name = $('#sc-name').value.trim(), from = $('#sc-from').value, to = $('#sc-to').value;
   if (!name) return flagField('sc-name', 'Give it a name.');
@@ -3083,6 +3088,7 @@ document.addEventListener('click', e => {
       break;
     case 'sp-new': openSheet({ kind: 'spcat' }); break;
     case 'sp-edit': openSheet({ kind: 'spcat', id }); break;
+    case 'sc-clear': clearSpDates(); break;
     case 'sc-save': saveSpCat(); break;
     case 'goto-savings': { const el = document.getElementById('savings'); if (el) { el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); } break; }
     case 'sp-sheet': openSheet({ kind: 'special', y: b.dataset.y, ym: b.dataset.ym, scope: b.dataset.scope, id: b.dataset.id }); break;
@@ -3367,7 +3373,7 @@ function vInboxList() {
   const list = f => R.map((r, i) => f(r) ? vRow(r, i) : '').join(''), a = list(r => r.look), b = list(r => !r.look);
   return (a ? `<div class="ln-h">Check these first</div><div class="lines">${a}</div>` : '') + (b ? `<div class="ln-h">Ready to add</div><div class="lines">${b}</div>` : '');
 }
-// The entry sheet: amount first on its own keypad, then buttons for the category and card. The fields
+// The entry sheet: the amount has its own keypad, with buttons for the category and card. The fields
 // underneath are the same ones as before, so everything saves the same way.
 function catUse() { const from = addDays(todayISO(), -60), n = {}; allTx().forEach(t => { if (t.cat && t.d >= from) n[t.cat] = (n[t.cat] || 0) + 1; }); return n; }
 function quickSheet(t) {
@@ -3378,9 +3384,9 @@ function quickSheet(t) {
   const m = $('#f-m'); m.placeholder = 'Merchant or note';
   const cats2 = div('q-cat', 'chips q-row'), cards = div('q-acc', 'chips q-row'), pad = div('q-pad'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w'), by = f('#f-by');
   pad.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
-  h.after(amtW); const aft = div('q-after'); aft.setAttribute('aria-live', 'polite'); amtW.after(aft, f('#f-m'));
-  const sugg = $('#f-sugg'); if (sugg) f('#f-m').after(sugg);
-  (sugg || f('#f-m')).after(cats2); cats2.after(cards);
+  const aft = div('q-after'), sugg = $('#f-sugg'), raw = sh.querySelector('.raw'); aft.setAttribute('aria-live', 'polite');
+  // The merchant sits above the amount, but the amount has the focus, so the keypad fills it in first.
+  h.after(...[f('#f-m'), raw, sugg, amtW, aft].filter(Boolean)); aft.after(cats2); cats2.after(cards);
   // Type and date come first, so changing the type never moves them. Transfers and paybacks get one card with
   // a line for each side of the move instead of the category and card buttons.
   const meta = div('q-meta', 'row2'), mv = div('q-mv'); meta.append(f('#f-kind'), f('#f-date')); h.after(meta);
@@ -3610,7 +3616,7 @@ function preview() {
   try {
     M.txns = was.filter(t => t.id !== s.id).concat(rec);
     const P = monthPlan(ym), c = P.withB.find(x => x.id === cat);
-    if (kind === 'sp') return show("Special Spending, so your daily allowance doesn't change");
+    if (kind === 'sp') return show("Your daily allowance stays the same");
     if (!c) return show('');
     if (isMonthly(c)) { const l = c.budget - P.sp[cat]; return show(l < -0.5 ? `<b class="t-bad">${esc(c.name)} would be ${money(-l)} over budget</b>` : `Leaves ${money(Math.max(0, l))} for ${esc(c.name)} this month`); }
     const l = P.perDay - P.todaySp, nx = P.day < P.days ? dayLimit(ym + '-' + pad(P.day + 1)) : null;
