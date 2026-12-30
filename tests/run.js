@@ -211,25 +211,33 @@ const tests = {
     assert.deepEqual(await p.locator('.wr-card [data-wr]').evaluateAll(l => l.map(b => b.dataset.wr)), ['week', 'month', 'year']);
     await p.click('.wr-card [data-wr=week]');
     // 7 days at 1,250 / 31 is 282.26, and only Sunday had spending: 61.30.
-    const a = await p.text('.wr-in'); assert.match(a, /^4 Jan to 10 Jan S\$221 under Sunday went over, and your other six days covered it\./); assert.match(a, /\+21 Sun/); assert.match(a, /Your week ahead S\$\d+ left until Sunday S\$\d+ a day/);
+    const a = await p.text('.wr-in'); assert.match(a, /^4 Jan to 10 Jan S\$221 under Sunday went over, and your other six days covered it\./); assert.match(a, /\+21 Sun/); assert.match(a, /Your week ahead S\$282 for the week S\$40 a day$/);
     await p.click('[data-wr=next]');
     // By the 10th: usually 5 months at 320 and one at 370, and a budget of 403.23.
-    const b = await p.text('.wr-in'); assert.match(b, /^Daily spending, January so far S\$61 spent S\$267 less than you usually have by the 10th, and S\$342 under your budget so far\./); // Bills are at 40 of 180, which changes nothing yet.
-    assert.match(b, /Projected savings S\$342 above your S\$2,570 target S\$2,912 Week Month so far Daily spending \+S\$221 \+S\$342 Monthly budgets S\$0 S\$0 None over budget so far Effect on savings \+S\$221 \+S\$342 Done$/); await p.shot('wrap-week');
+    const b = await p.text('.wr-in'); assert.match(b, /^Daily spending, January so far S\$61 spent S\$267 less than you usually have by the 10th, and S\$342 under your budget so far\./); // Bills are at 40 of 180.
+    assert.match(b, /Over on monthly budgets None so far S\$0 Projected savings S\$342 above your S\$2,570 target S\$2,912 Up S\$221 from last week Done$/); await p.shot('wrap-week');
     await p.click('[data-wr=done]'); assert.equal(await p.locator('.wr').count(), 0); assert.equal(await p.locator('.wr-card [data-wr=week]').count(), 0);
     assert.deepEqual((await p.saved()).settings.wraps, { week: '2027-01-04' }); assert(await p.isDisabled('#undo'));
     await p.reopen(); assert.equal(await p.locator('.wr-card [data-wr=week]').count(), 0); assert.equal(await p.locator('.wr-card [data-wr=month]').count(), 1);
   },
-  async 'the week wrap adds up daily spending and monthly budgets over, and names the days when a new month starts'() {
+  async 'the week wrap shows the monthly budgets already over, and how projected savings changed'() {
     // Thursday 31 December, with 120 of taxis on a monthly budget of 60 in the week before. Daily budgets are 1,250 / 31 a day.
     const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2026-12'].txns; delete data.months['2027-01']; data.settings.categories.push({ id: 'taxi', name: 'Taxi', type: 'exp', budget: 60, freq: 'monthly' });
     [21, 22, 23].forEach(d => T.push(Object.assign({}, T[0], { id: 'x' + d, d: '2026-12-' + d, cat: 'taxi', amt: 40, type: 'exp' })));
     const p = await open({ data, now: '2026-12-31T12:00:00+08:00' }); await p.click('.wr-card [data-wr=week]');
-    const a = await p.text('.wr-in'); assert.match(a, /^21 Dec to 27 Dec S\$\d+ under Thursday went over/); assert.match(a, /Your week ahead S\$161 left until Sunday\. January’s budget starts Friday S\$40 today S\$40 a day, Fri–Sun$/);
+    const a = await p.text('.wr-in'); assert.match(a, /^21 Dec to 27 Dec S\$\d+ under Thursday went over/); assert.match(a, /Your week ahead S\$282 for the week\. January’s budget starts Friday S\$40 a day$/);
     // Only Thursday is red, and every other day green.
     assert.deepEqual(await p.locator('.wr-days .st').evaluateAll(l => l.map(e => e.classList.contains('ov'))), [false, false, false, true, false, false, false]); assert.equal(new Set(await p.locator('.wr-days .st').evaluateAll(l => l.map(e => getComputedStyle(e).backgroundColor))).size, 2); await p.shot('wrap-week-days');
     // In the week: 282 less 60 of groceries, and taxis 60 over. In the month: 1,089 less 890, and the same 60.
-    await p.click('[data-wr=next]'); assert.match(await p.text('.wr-in'), /Projected savings S\$139 above your S\$2,510 target S\$2,649 Week Month so far Daily spending \+S\$222 \+S\$199 Monthly budgets −S\$60 −S\$60 Taxi S\$60 over Effect on savings \+S\$162 \+S\$139 Done$/); await p.shot('wrap-week-bridge');
+    await p.click('[data-wr=next]'); assert.match(await p.text('.wr-in'), /Over on monthly budgets Taxi S\$60 S\$60 Projected savings S\$139 above your S\$2,510 target S\$2,649 Up S\$162 from last week Done$/); await p.shot('wrap-week-bridge');
+  },
+  async 'the week ahead is what Monday morning allowed, whichever day the wrap is opened'() {
+    // Food at 10 on weekdays and 20 from Friday, and 650 / 31 a day for the rest. A big Tuesday changes nothing.
+    const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2026-12'].txns; delete data.months['2027-01']; data.settings.allow = { cat: 'food', wd: 10, we: 20, from: 5 };
+    for (const now of ['2026-12-28T08:00:00+08:00', '2026-12-31T12:00:00+08:00', '2027-01-02T12:00:00+08:00']) {
+      if (now > '2026-12-29' && !T.some(t => t.id === 'big')) T.push(Object.assign({}, T[0], { id: 'big', d: '2026-12-29', cat: 'groceries', amt: 500, type: 'exp' }));
+      const p = await open({ data, now }); await p.click('.wr-card [data-wr=week]'); assert.match(await p.text('.wr-in'), /Your week ahead S\$247 for the week\. January’s budget starts Friday S\$31 a weekday S\$41 a weekend day$/);
+    }
   },
   async 'a week wrap can be opened again, last week from its stamp and any other from its month'() {
     const p = await open({ data: F.full }); assert.equal(await p.locator('.hero .wr-re, .hero-month .wr-re').count(), 0);

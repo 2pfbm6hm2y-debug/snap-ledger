@@ -165,10 +165,10 @@ the row goes away once you've seen the last page. If payments from that time are
 the row says so, because they'd change the figures.
 
 - **The week** (Monday to Sunday) shows which days went over your allowance, what changed most from the week
-  before, and what you can spend a day until Sunday. A day's bar is green within its allowance and red over it.
+  before, and what you can spend on a weekday and a weekend day in the new week, as it stood on Monday morning. A day's bar is green within its allowance and red over it.
   The second page draws the month's daily spending so far against your budget and your usual month, which is
-  the average of up to six before it. Below that is what the week, and the month so far, did to projected
-  savings: daily spending, monthly budgets that are already over, and any extra income or spending without a budget.
+  the average of up to six before it. Below that are the monthly budgets already over, and your projected savings
+  with how much they changed from last week.
 - **The month** shows what you saved against your target and which categories did it. For each one
   over budget it names the biggest purchase, and says so when there were more of them than usual, or pricier
   ones. With one or none over, it can also show a budget you haven't needed in the last six months. **Lower it** opens a budget
