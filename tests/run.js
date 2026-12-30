@@ -150,7 +150,7 @@ const tests = {
   async 'works offline, with its font and styles'() {
     const p = await open({ sw: true }); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async () => { const k = (await caches.keys()).find(x => x.includes('-app-')); return k && await (await caches.open(k)).match('./fonts/newsreader.woff2'); }, null, { timeout: 20000 });
     await p.waitForTimeout(500); await new Promise(r => { server.close(r); server.closeAllConnections(); });
-    try { await p.reload(); await p.waitForSelector('#liq'); assert(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px "Newsreader"') && getComputedStyle(document.body).getPropertyValue('--bg').trim() === '#F1F3F6'; })); }
+    try { await p.reload(); await p.waitForSelector('#liq'); assert(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px "Newsreader"') && getComputedStyle(document.body).getPropertyValue('--bg').trim() === '#F5F4F1'; })); }
     finally { await new Promise(r => server.listen(+new URL(base).port, r)); }
   }
 };
