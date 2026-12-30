@@ -3389,7 +3389,7 @@ function quickSheet(t) {
   const a = $('#f-amt'); a.setAttribute('inputmode', 'none'); a.placeholder = '0.00';
   const m = $('#f-m'); m.placeholder = 'Merchant or note';
   const cats2 = div('q-cat', 'chips q-row'), cards = div('q-acc', 'chips q-row'), pad = div('q-pad'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w'), by = f('#f-by');
-  pad.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
+  pad.innerHTML = ['7', '8', '9', '÷', '×', '4', '5', '6', '−', '+', '1', '2', '3', '=', '.', '0', 'del'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : k === '=' ? 'eq' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add', '=': 'Equals' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
   const aft = div('q-after'), sugg = $('#f-sugg'), raw = sh.querySelector('.raw'); aft.setAttribute('aria-live', 'polite');
   // A new entry starts on the merchant with the phone's keyboard. Picking a suggestion or tapping Next moves to the amount.
   h.after(...[f('#f-m'), raw, sugg, amtW, aft].filter(Boolean)); aft.after(cats2); cats2.after(cards);
@@ -3424,11 +3424,17 @@ function quickSync() {
   const v = calcAmt($('#f-amt').value), sv = $('#sheet [data-act=save-tx]'); sv.textContent = (s.id ? 'Save' : 'Add') + (v > 0 ? ' ' + money(v) : '');
 }
 document.addEventListener('keydown', e => { if (e.target.id !== 'f-m' || e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); $('#f-amt').focus({ preventScroll: true }); });
+// Equals puts the total in the box to carry on from: an operator adds to it, and a digit starts over.
 function quickKey(k) {
   const a = $('#f-amt'); let v = a.value;
-  if (k === 'del') v = v.slice(0, -1);
+  if (k === '=') {
+    const r = calcSum(v); if (r === null) return;
+    if (!isFinite(r)) return flagField('f-amt', "That sum doesn't work out. Check the amount.");
+    v = a.dataset.eq = r % 1 ? r.toFixed(2) : String(r);
+  } else if (k === 'del') v = v.slice(0, -1);
   else if ('÷×−+'.includes(k)) { v = v.replace(/[÷×−+]$/, ''); if (!v) return; v += k; }
-  else { const last = v.split(/[÷×−+]/).pop(); if ((k === '.' && last.includes('.')) || /\.\d\d$/.test(last) || v.length > 20) return; v += k === '.' && !last ? '0.' : k; }
+  else { if (v && v === a.dataset.eq) v = ''; const last = v.split(/[÷×−+]/).pop(); if ((k === '.' && last.includes('.')) || /\.\d\d$/.test(last) || v.length > 20) return; v += k === '.' && !last ? '0.' : k; }
+  if (k !== '=') delete a.dataset.eq;
   a.value = v; a.dispatchEvent(new Event('input', { bubbles: true })); a.scrollLeft = 9999;
 }
 document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('#q-pad')) e.preventDefault(); });

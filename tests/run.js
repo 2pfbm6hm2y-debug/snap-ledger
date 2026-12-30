@@ -126,6 +126,13 @@ const tests = {
     assert(await p.$$eval('.sp-d', e => e.every(x => x.scrollWidth <= x.clientWidth && x.scrollHeight <= x.clientHeight)));
     assert.match(await p.text('.sp-sub'), /^1 – 29 Jan 2028/);
   },
+  async 'equals works out the sum so far, to carry on from or start over'() {
+    const p = await open(), amt = () => p.inputValue('#f-amt'); await p.click('#fab'); await p.keys(['1', '0', '+', '5', '=']); assert.equal(await amt(), '15'); assert(await p.locator('#f-sum').isHidden());
+    await p.keys(['×', '2', '=']); assert.equal(await amt(), '30'); await p.keys(['÷', '4', '=']); assert.equal(await amt(), '7.50'); await p.keys(['=']); assert.equal(await amt(), '7.50');
+    // A digit after equals starts a new amount, and an operator left at the end is dropped.
+    await p.keys(['9', '+', '=']); assert.equal(await amt(), '9'); await p.keys(['del', '8', '4']); assert.equal(await amt(), '84'); await p.keys(['÷', '0', '=']); assert.equal(await amt(), '84÷0'); assert.match(await p.text('.toast'), /That sum doesn't work out/);
+    await p.keys(['del', '7', '=']); assert.match(await p.text('#sheet [data-act=save-tx]'), /^Add S\$12\.00$/); await p.shot('quick-equals');
+  },
   async 'adding is saved, and undo and redo are saved too'() {
     const p = await open(); await p.click('#fab'); await p.keys(['1', '2', '.', '5', '+', '2']);
     assert.match(await p.text('#q-after'), /Leaves S\$\d+ for today|over today/);
