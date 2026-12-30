@@ -80,7 +80,7 @@ money between your own accounts and never count as spending. Under Net, the Card
 it will be at the end of the month: income still to come, less spending still to come if
 every budget is used up.
 
-Tap **Net** to see it by day: Net at the end of each day over 3 months, the year to date (YTD) or everything (Max).
+Balances are in whole dollars, and each card keeps its cents. Tap **Net** to see it by day: Net at the end of each day over 3 months, the year to date (YTD) or everything (Max).
 A dashed line runs to where the month is projected to end, and on to the end of the year in YTD and Max. Drag along the line to see a day's figure and
 how much it changed that day. Each day counts from the latest balance you'd entered by then. Before
 a card's first balance, its figure is worked back from that balance and the entries before it.
