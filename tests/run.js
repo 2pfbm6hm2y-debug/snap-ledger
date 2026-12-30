@@ -265,6 +265,12 @@ const tests = {
     for (let i = 0; i < 2; i++) await p.click('[data-act=month][data-k="-1"]'); await p.click('.wr-re'); assert.match(await p.text('.wr-in'), /Taxi, over again Over budget 11 months in a row, S\$260 in all\. About S\$16 a ride\. 5× Budget covers 3/); await p.keyboard.press('Escape');
     for (let i = 0; i < 3; i++) await p.click('[data-act=month][data-k="-1"]'); await p.click('.wr-re'); assert.match(await p.text('.wr-in'), /Taxi, pricier Over budget 8 months in a row, S\$200 in all\. 5 rides, usually 5\. S\$24 Up from S\$16/);
   },
+  async 'this month is striped as projected in savings by month, both parts of it, and past months are solid'() {
+    const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2027-01'].txns; T.push(Object.assign({}, T.find(t => t.type === 'exp'), { id: 'sp1', cat: 'special', amt: 400 }));
+    const p = await open({ data }); await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+    const bars = await p.locator('.sv-row').evaluateAll(l => l.map(r => ['.save-fill', '.save-sp'].map(q => r.querySelector(q)).filter(Boolean).map(e => getComputedStyle(e).backgroundImage.includes('repeating'))));
+    assert.deepEqual(bars.pop(), [true, true]); assert(bars.length >= 5 && bars.every(b => b.every(x => !x)), JSON.stringify(bars)); await p.locator('.sv-chart').scrollIntoViewIfNeeded(); await p.shot('stats-savings');
+  },
   async 'looking back at a month, the year stops there'() {
     const p = await open({ data: F.full }), open1 = () => p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
     for (let i = 0; i < 5; i++) await p.click('[data-act=month][data-k="-1"]'); await open1();
