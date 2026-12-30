@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1327,32 +1327,35 @@ function savingsSection(ym) {
   }
   return top + fold('sv', 'Savings by month and year', h + yearRecap(ym, since, nowYm, spName)) + `</section>`;
 }
+// Looking back at a month, the year only counts up to it. Null for this month, later ones and December.
+const upTo = ym => ym && ym < thisYm() && ym.slice(5) !== '12' ? ym : null;
 // The year so far: gross savings, less each kind of special spending, gives net savings.
 // This month counts as projected.
 function yearRecap(ym, since, nowYm, spName) {
-  const y = ym.slice(0, 4);
+  const y = ym.slice(0, 4), to = upTo(ym), end = to || nowYm;
   let g = 0, n = 0, months = 0, special = 0;
   for (let m = 1; m <= 12; m++) {
     const mym = y + '-' + pad(m);
-    if (mym < since || mym > nowYm) continue;
+    if (mym < since || mym > end) continue;
     const f = mym === nowYm ? projectMonth(mym) : monthFlow(mym);
     g += f.gross; n += f.saved; special += f.special; months++;
   }
   if (!months) return '';
   const thisYear = y === nowYm.slice(0, 4), lines = [[spName, special]];
-  return `<div class="sv-year"><div class="sv-ch">${esc(y)}${thisYear ? ' so far' : ''}</div><div class="sv-split" style="margin-top:4px;border-top:0;padding-top:0">
+  return `<div class="sv-year"><div class="sv-ch">${esc(y)}${to ? ' to ' + esc(monthName(to)) : thisYear ? ' so far' : ''}</div><div class="sv-split" style="margin-top:4px;border-top:0;padding-top:0">
     <div><span>Gross savings</span><span class="num">${money(g)}</span></div>
     ${lines.map(([name, v]) => Math.abs(v) < 0.005 ? `<div><span>${esc(name)}</span><span class="num">${money(0)}</span></div>`
-      : `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(y)}" aria-label="See all ${esc(name)} in ${esc(y)}"><span>${esc(name)}</span><span class="num">−${money(v)}</span>${CHEV}</button>`).join('')}
+      : `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(y)}"${to ? ` data-ym="${esc(to)}" data-scope="year"` : ''} aria-label="See all ${esc(name)} in ${esc(y)}${to ? ' to ' + esc(monthName(to)) : ''}"><span>${esc(name)}</span><span class="num">−${money(v)}</span>${CHEV}</button>`).join('')}
     <div class="net"><span>Net savings</span><span class="num">${money(n)}</span></div></div>
-    ${thisYear ? `<p class="sv-note" style="margin-top:2px">${esc(monthName(nowYm))} counted as projected.</p>` : wrHasYear(y) ? `<button class="lnk" data-wr="year" data-y="${esc(y)}">See the ${esc(y)} wrap</button>` : ''}</div>`;
+    ${thisYear ? to ? '' : `<p class="sv-note" style="margin-top:2px">${esc(monthName(nowYm))} counted as projected.</p>` : wrHasYear(y) ? `<button class="lnk" data-wr="year" data-y="${esc(y)}">See the ${esc(y)} wrap</button>` : ''}</div>`;
 }
 /* ---------- special spending ----------
    Every figure below comes from spYear: a year's Special Spending by trip or category, biggest first,
-   your share only. Entries dated later in the year count too, since that money is already committed. */
-function spYear(y) {
+   your share only. Entries dated later in the year count too, since that money is already committed, unless
+   you're looking back at a month (to): then the year stops there. */
+function spYear(y, to) {
   const by = {}, today = todayISO();
-  Object.keys(mo()).filter(m => m.slice(0, 4) === y).forEach(m => monthTx(m).forEach(t => { if (t.type === 'exp' && isOutside(t.cat)) (by[t.cat] = by[t.cat] || []).push(t); }));
+  Object.keys(mo()).filter(m => m.slice(0, 4) === y && !(to && m > to)).forEach(m => monthTx(m).forEach(t => { if (t.type === 'exp' && isOutside(t.cat)) (by[t.cat] = by[t.cat] || []).push(t); }));
   const groups = Object.keys(by).map(id => ({ id, c: catById(id), list: by[id].sort((a, b) => b.d.localeCompare(a.d) || (b.t || 0) - (a.t || 0)), sum: spSum(by[id]) })).sort((a, b) => b.sum - a.sum);
   const all = [].concat(...groups.map(g => g.list));
   return { y, groups, total: spSum(all), later: spSum(all.filter(t => t.d > today)) };
@@ -1377,21 +1380,23 @@ function spPace(y, total, later) {
 }
 // Stats: this month, the year so far, how the year stands against its budget, then each trip or category.
 function spStats(ym) {
-  const y = ym.slice(0, 4), Y = spYear(y), X = spPace(y, Y.total, Y.later), nowYm = ymOf(todayISO());
+  const y = ym.slice(0, 4), to = upTo(ym), Y = spYear(y, to), X = spPace(y, Y.total, Y.later), nowYm = ymOf(todayISO()), upY = to ? `${y} to ${monthName(to)}` : y;
+  // Back at an earlier month there's only what was left of the budget then: pace is about today.
+  if (to) Object.assign(X, { isNow: false, past: true, k: X.over ? 'bad' : 'good' });
   if (!Y.groups.length && !X.budget) return '';
   const month = round2(Y.groups.reduce((n, g) => n + spSum(inMonth(g.list, ym)), 0)), tone = 't-' + X.k;
   const pill = !X.budget ? '' : !X.isNow && !X.past ? '<span class="pill idle">Not started</span>'
     : pillOf({ k: X.k, icon: X.over ? ICON.over : X.ahead ? ICON.warn : ICON.ok, label: X.over ? 'Over budget' : X.past ? 'Within budget' : X.ahead ? 'Ahead of pace' : 'Within pace' });
   const fig = (scope, label, v) => `<button class="spf" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="${scope}" aria-label="${esc(label)}: ${money(v)}. See entries"><span class="spf-k">${esc(label)}${CHEV}</span><span class="num">${money(v)}</span></button>`;
   let h = `<section class="sec" id="special"><div class="sec-h"><h2>${SP_NAME}${X.budget && X.isNow ? iBtn('sp') : ''}</h2>${pill}</div>${X.budget && X.isNow ? '<!--pace-->' : ''}
-    <div class="spf-row">${fig('month', ym === nowYm ? 'This month' : monthName(ym), month)}${fig('year', X.isNow ? `${y} so far` : y, Y.total)}</div>`;
+    <div class="spf-row">${fig('month', ym === nowYm ? 'This month' : monthName(ym), month)}${fig('year', X.isNow ? `${y} so far` : upY, Y.total)}</div>`;
   if (X.budget) {
     // The bar is the year's budget. Once over, it's everything spent, in red, with the budget marked, like the month's bar.
     const top = Math.max(X.budget, Y.total), at = v => (Math.max(0, v) / top * 100).toFixed(1);
     const mk = X.over ? +at(X.budget) : X.isNow && X.day < X.days ? +at(X.plan) : null;
-    h += `<button class="spb-go" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="year" aria-label="See ${y}'s ${SP_NAME} entries"><div class="hbar${mk !== null ? ' marked' : ''}">${mk !== null ? `<span class="hbar-lab" style="left:${Math.min(90, Math.max(8, mk))}%">${X.over ? 'Budget' : 'Today'}</span>` : ''}
+    h += `<button class="spb-go" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="year" aria-label="See ${SP_NAME} entries for ${esc(upY)}"><div class="hbar${mk !== null ? ' marked' : ''}">${mk !== null ? `<span class="hbar-lab" style="left:${Math.min(90, Math.max(8, mk))}%">${X.over ? 'Budget' : 'Today'}</span>` : ''}
       <div class="track lg"><div class="fill ${X.k}" style="width:${at(Y.total)}%"></div>${mk !== null ? `<div class="tick" style="left:${mk}%"></div>` : ''}</div></div>
-      <div class="bar-sub"><span class="num">Budget ${money(X.budget)}</span><span class="${tone}">${X.over ? `${money(-X.left)} over budget` : X.isNow ? (Math.abs(X.plan - Y.total) < 0.5 ? 'Right on pace' : `${money(Math.abs(X.plan - Y.total))} ${X.ahead ? 'ahead of' : 'under'} pace`) : `${money(X.left)} ${X.past ? 'under budget' : 'left'}`}</span></div></button>`;
+      <div class="bar-sub"><span class="num">Budget ${money(X.budget)}</span><span class="${tone}">${X.over ? `${money(-X.left)} over budget` : X.isNow ? (Math.abs(X.plan - Y.total) < 0.5 ? 'Right on pace' : `${money(Math.abs(X.plan - Y.total))} ${X.ahead ? 'ahead of' : 'under'} pace`) : `${money(X.left)} ${X.past && !to ? 'under budget' : 'left'}`}</span></div></button>`;
     if (X.isNow) {
       const parts = [];
       if (!X.over) parts.push(`An even pace would be <span class="num">${money(X.plan)}</span> by today.`);
@@ -1401,9 +1406,9 @@ function spStats(ym) {
     }
   } else if (atLeast('budget') && spBudgetYears().includes(y)) h += `<button class="btn small" data-act="sp-budget" data-y="${y}" style="margin-top:12px">Set a yearly budget</button>`;
   if (X.isNow && Y.later > 0.004) h += `<p class="hero-note">Includes <span class="num">${money(Y.later)}</span> dated later this year.</p>`;
-  if (Y.groups.length > 1) h += `<div class="spt-h" aria-hidden="true"><span>Trip or category</span><span>${esc(monthShort(ym))}</span><span>${y}</span></div>` + Y.groups.map(g => {
+  if (Y.groups.length > 1) h += `<div class="spt-h" aria-hidden="true"><span>Trip or category</span><span>${esc(monthShort(ym))}</span><span>${to ? 'To ' + esc(monthShort(to)) : y}</span></div>` + Y.groups.map(g => {
     const m = spSum(inMonth(g.list, ym));
-    return `<button class="spt" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="year" data-id="${esc(g.id)}" aria-label="${esc(catName(g.id))}: ${money(m)} in ${esc(monthName(ym))}, ${money(g.sum)} in ${y}">
+    return `<button class="spt" data-act="sp-sheet" data-y="${y}" data-ym="${ym}" data-scope="year" data-id="${esc(g.id)}" aria-label="${esc(catName(g.id))}: ${money(m)} in ${esc(monthName(ym))}, ${money(g.sum)} in ${esc(upY)}">
       <span class="spt-n"><span class="crow-name">${esc(catName(g.id))}</span>${hasDates(g.c) ? `<small>${esc(tripRange(g.c))}</small>` : ''}</span><span class="num${Math.abs(m) < 0.005 ? ' nil' : ''}">${Math.abs(m) < 0.005 ? '–' : money(m)}</span><span class="num">${money(g.sum)}</span>${CHEV}</button>`;
   }).join('');
   return h + `</section>`;
@@ -1411,8 +1416,8 @@ function spStats(ym) {
 // Pop-up: Special Spending for a month or its whole year, by trip or category, or just one of them (s.id).
 // A trip that also has spending in another year shows its whole total too. Each entry opens to edit.
 function specialSheet(el, s) {
-  const y = s.y, month = s.scope === 'month' && s.ym, name = month ? monthLabel(s.ym) : y;
-  const groups = spYear(y).groups.filter(g => !s.id || g.id === s.id).map(g => {
+  const y = s.y, to = upTo(s.ym), month = s.scope === 'month' && s.ym, name = month ? monthLabel(s.ym) : to ? `${y} up to ${monthName(to)}` : y;
+  const groups = spYear(y, to).groups.filter(g => !s.id || g.id === s.id).map(g => {
     const list = month ? inMonth(g.list, s.ym) : g.list, all = hasDates(g.c) ? allTx().filter(t => t.type === 'exp' && t.cat === g.id) : list;
     return { id: g.id, c: g.c, list, sum: spSum(list), whole: all.length > list.length ? spSum(all) : null };
   }).filter(g => g.list.length);
@@ -1425,7 +1430,7 @@ function specialSheet(el, s) {
     <span class="tx-main"><span class="tx-m">${esc(t.m || catName(t.cat))}</span><span class="tx-acc">${owedOf(t) ? `<span class="tx-ow">${esc(owerName(t.owed.by))} owe${t.owed.by === 'work' ? 's' : ''} ${money(owedOf(t))}</span> · ` : ''}${esc(accShort(t.acc))}</span></span>
     ${owedOf(t) ? owedAmt(t) : `<span class="tx-amt">${money(spendAmt(t))}</span>`}</button>`;
   const why = s.id ? '' : atLeast('plan') ? ' It comes out of net savings, not gross savings or your target.' : atLeast('budget') ? " It isn't part of your monthly budgets." : '';
-  const seg = s.ym ? `<div class="seg" role="group" aria-label="Show a month or the year">${[['month', monthName(s.ym)], ['year', y]].map(([v, l]) => `<button class="${(month ? 'month' : 'year') === v ? 'on' : ''}" data-act="sp-scope" data-scope="${v}" aria-pressed="${(month ? 'month' : 'year') === v}">${esc(l)}</button>`).join('')}</div>` : '';
+  const seg = s.ym ? `<div class="seg" role="group" aria-label="Show a month or the year">${[['month', monthName(s.ym)], ['year', to ? `${y} to ${monthShort(to)}` : y]].map(([v, l]) => `<button class="${(month ? 'month' : 'year') === v ? 'on' : ''}" data-act="sp-scope" data-scope="${v}" aria-pressed="${(month ? 'month' : 'year') === v}">${esc(l)}</button>`).join('')}</div>` : '';
   const sort = `<div class="seg" role="group" aria-label="Sort by">${[['date', 'Date', 'Newest first'], ['amt', 'Amount', 'Largest first']].map(([v, l, a]) => `<button class="${byAmt === (v === 'amt') ? 'on' : ''}" data-act="sp-sort" data-by="${v}" aria-label="${a}" aria-pressed="${byAmt === (v === 'amt')}">${l} ↓</button>`).join('')}</div>`;
   el.innerHTML = `<div class="grab"></div><h2>${s.id ? esc(catName(s.id)) : SP_NAME}</h2><div class="sp-ctl">${seg}${groups.length ? sort : ''}</div>
     <p class="muted" style="margin-top:0">${groups.length ? `<span class="num">${money(total, 0)}</span> in ${esc(name)}.${why}` : `Nothing in ${esc(name)}.`}</p>
@@ -3630,16 +3635,15 @@ function wrPathChart(G, o) {
 }
 // Net savings added up month by month, for a year up to ym, on the way to the year's target. The target is what's left
 // of planned income after every budget, Special Spending's included, which is spread evenly over the days. A year that
-// starts part-way starts its path there. now and was are where the year ends if the months left go to budget, as it
+// starts part-way starts its path there. now and was are where the year ends if the months left go to plan, as it
 // looked after ym and after the month before (or the target, in the first month). every, special and more are ym's
-// part in the change and add up to it. Special Spending only moves it once the yearly budget is passed, or by what's
-// left of that budget when the year is over.
+// part in the change, each one ym against its own plan, and add up to it. sh is ym's share of the Special budget.
 function wrYearPath(ym) {
   const y = ym.slice(0, 4), M = i => y + '-' + pad(i), since = savingsSince() || ym, has = m => m >= since && monthTx(m).some(t => t.type !== 'adj'), bud = m => budgetCats(m).reduce((n, c) => n + c.budget, 0), sum = f => k => { let q = 0; for (let i = 0; i < k; i++) q += f(M(s + i)); return q; };
   let s = 1; while (s < +ym.slice(5) && !has(M(s))) s++;
-  const n = 13 - s, day = +ym.slice(5) - s + 1, sb = spBudget(y), days = sum(daysIn), len = days(n), exp = sum(incomeOn), b = sum(bud), sx = sum(m => monthFlow(m).special), own = sum(m => monthFlow(m).saved), f = monthFlow(ym);
-  const you = Array.from({ length: day + 1 }, (_, i) => own(i)), plan = Array.from({ length: n + 1 }, (_, i) => exp(i) - b(i) - sb * days(i) / len), kept = k => k === n ? sx(k) : Math.max(sb, sx(k)), end = k => own(k) + sx(k) + (exp(n) - exp(k)) - (b(n) - b(k)) - kept(k);
-  return { y, n, s, day, at: you[day], you, plan, usual: null, ext: end(day), now: end(day), was: end(day - 1), sb, sx: sx(day), sp: f.sp - f.special, b: bud(ym), inc: f.inc, exp: incomeOn(ym), every: bud(ym) - f.sp + f.special, special: kept(day - 1) - kept(day), more: f.inc - incomeOn(ym),
+  const n = 13 - s, day = +ym.slice(5) - s + 1, sb = spBudget(y), days = sum(daysIn), len = days(n), exp = sum(incomeOn), b = sum(bud), own = sum(m => monthFlow(m).saved), f = monthFlow(ym), sh = sb * daysIn(ym) / len;
+  const you = Array.from({ length: day + 1 }, (_, i) => own(i)), plan = Array.from({ length: n + 1 }, (_, i) => exp(i) - b(i) - sb * days(i) / len), end = k => you[k] + plan[n] - plan[k];
+  return { y, n, s, day, at: you[day], you, plan, usual: null, ext: end(day), now: end(day), was: end(day - 1), sb, sh, sx: f.special, sp: f.sp - f.special, b: bud(ym), inc: f.inc, exp: incomeOn(ym), every: bud(ym) - f.sp + f.special, special: sh - f.special, more: f.inc - incomeOn(ym),
     ok: plan[n] > 0 && Array.from({ length: n }, (_, i) => incomeOn(M(s + i)) > 0 && bud(M(s + i)) > 0).every(Boolean) };
 }
 // What's left to spend from today to Sunday, and what a day can take: one amount, or one for weekdays and one for weekends.
@@ -3659,9 +3663,15 @@ function wrMonth(ym = addMonths(thisYm(), -1)) {
   const all = P.withB.map(c => ({ id: c.id, n: catName(c.id), d: (P.sp[c.id] || 0) - c.budget, b: c.budget })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)), rest = all.slice(3), bl = all.slice(0, 3).concat(rest.length ? { n: rest.length > 1 ? `${rest.length} others` : rest[0].n, d: rest.reduce((n, x) => n + x.d, 0) } : []), md = Math.max(1, ...bl.map(x => Math.abs(x.d)));
   const bars = P.totalB ? `<div class="wr-div">${bl.map((x, i) => `<div style="--i:${i}"><span>${esc(x.n)}</span><span class="ax"><i class="${x.d > 0.5 ? 'ov' : ''}" style="--w:${(Math.abs(x.d) / md * 50).toFixed(1)}%"></i></span><b class="num ${x.d > 0.5 ? 't-bad' : 't-good'}">${wrSign(x.d)}</b></div>`).join('')}<p><span>Under budget</span><span>Over</span></p></div>` : '';
   const bad = all.filter(x => x.d > 0.5).sort((a, b) => run(b.id) - run(a.id) || b.d - a.d)[0], rn = bad ? run(bad.id) : 0, ms = Array.from({ length: rn }, (_, i) => addMonths(ym, -i)), av = rn ? ms.reduce((n, m) => n + (spendByCat(m)[bad.id] || 0), 0) / rn : 0, N = monthPlan(nx), nb = bad && N.withB.find(c => c.id === bad.id);
-  const mix = insMix(ym), sl = nx === thisYm() ? insSlack(ym, addMonths(nx, 1)) : null, x1 = v => Math.round(v), often = mix && mix.often > mix.dear;
-  const first = mix ? [`${esc(mix.n)}, ${often ? 'more often' : 'pricier'}`, often ? `About ${wrM(mix.now.a)} each, usually ${wrM(mix.was.a)}` : `${x1(mix.now.n)} buys this month, usually ${x1(mix.was.n)}`, often ? `${x1(mix.now.n)}×${wrMv('bad', `Up from ${x1(mix.was.n)}`, true)}` : `${wrM(mix.now.a)}${wrMv('bad', `Up from ${wrM(mix.was.a)}`, true)}`]
-    : bad && nb && [`Watch ${esc(bad.n)}`, rn > 1 ? `Over ${rn} months in a row, about ${wrM(av)} a month on a ${wrM(nb.budget)} budget` : `${wrM(P.sp[bad.id])} on a ${wrM(bad.b)} budget`, rn > 1 ? '+' + wrM(Math.max(0, av - nb.budget)) : wrSign(bad.d)];
+  const sl = nx === thisYm() ? insSlack(ym, addMonths(nx, 1)) : null, x1 = v => Math.round(v);
+  // A category that stood out: how often or how pricey, against what's usual, or against what its budget covers.
+  const seen = insMix(ym).map(x => {
+    const ride = /taxi|cab|ride|bus|mrt|train|transport/i.test(x.n), ov = x.d <= 0.5 ? '' : x.run > 1 ? `Over budget ${x.run} months in a row, ${wrM(x.sum)} in all. ` : `${wrM(x.d)} over budget. `, one = `${wrM(x.now.a)} ${ride ? 'a ride' : 'each'}`, buys = ride ? 'rides' : x.mo ? 'payments' : 'buys';
+    return x.up === 'often' ? [`${esc(x.n)}, more often`, `${ov}About ${one}, usually ${wrM(x.was.a)}.`, `${x1(x.now.n)}×${wrMv('bad', `Up from ${x1(x.was.n)}`, true)}`]
+      : x.up ? [`${esc(x.n)}, pricier`, `${ov}${x1(x.now.n)} ${buys}, usually ${x1(x.was.n)}.`, `${wrM(x.now.a)}${wrMv('bad', `Up from ${wrM(x.was.a)}`, true)}`]
+        : [`${esc(x.n)}, over ${x.run > 1 ? 'again' : 'budget'}`, `${ov}About ${one}.`, `${x1(x.now.n)}×<small class="wr-mv">Budget covers ${Math.floor(x.b / x.now.a)}</small>`];
+  });
+  const first = seen[0] || bad && nb && [`Watch ${esc(bad.n)}`, rn > 1 ? `Over ${rn} months in a row, about ${wrM(av)} a month on a ${wrM(nb.budget)} budget` : `${wrM(P.sp[bad.id])} on a ${wrM(bad.b)} budget`, rn > 1 ? '+' + wrM(Math.max(0, av - nb.budget)) : wrSign(bad.d)];
   const sub = (f.gross < 0 ? 'Short' : 'Saved') + (!tgt ? '' : Math.abs(d) < 0.5 ? ', right on target' : `, ${wrM(Math.abs(d))} ${d > 0 ? 'above' : 'below'} target`);
   const dec = ym.slice(5) === '12';
   const mode = celebrateMode(), pic = mode === 'photo' && S.photo, seal = `<div class="wr-stage" aria-hidden="true"><span class="wr-ripple"></span>${mode === 'off' ? '' : `<span class="wr-peek"><img class="wr-pic${pic ? ' ph' : ''}" src="${pic || OK_BUNNY}" alt="" draggable="false"></span>`}${wrSeal(ym, hit, 'big')}${mode === 'off' ? '' : `<div class="wr-burst">${confettiBits(430, 16)}</div>`}</div>`;
@@ -3673,11 +3683,11 @@ function wrMonth(ym = addMonths(thisYm(), -1)) {
   const p2 = G.ok && wrTop(dec ? `Saved in ${G.y}` : `${G.y} savings, projected`, Math.abs(G.now), G.now < 0 ? 'short' : '', sayY, { ms: 1500 }) + wrPathChart(G, { good: true, to: 'Target', us: dec ? 'Saved' : 'Projected', aria: `Savings in ${G.y} up to ${esc(monthName(ym))}, on the way to a target of ${wrM(G.plan[G.n])}`, less: 590, min: 160, x: Array.from({ length: G.n }, (_, i) => [i + 1, 'JFMAMJJASOND'[G.s + i - 1]]) })
     + `<p class="wr-why"><span>Change from ${first1 ? 'target' : pm}</span><b class="num ${tone(dz)}">${Math.abs(dz) < 0.5 ? wrM(0) : wrSign(dz)}</b></p>` + wrRows([
     ['Everyday spending', `${wrM(G.sp)} on a ${wrM(G.b)} budget${unb > 0.5 ? `, ${wrM(unb)} of it unbudgeted` : ''}`, part(G.every, 'under budget', 'over budget', 'on budget')],
-    (G.sx > 0.5 || G.sb > 0) && [esc(SP_NAME), G.sb ? `${wrM(G.sx)} of ${wrM(G.sb)} spent this year` : `${wrM(G.sx)} this year, with no budget`, part(G.special, 'left unspent', G.sb ? 'over budget' : 'not planned', 'no change')],
+    (G.sx > 0.5 || G.sb > 0) && [esc(SP_NAME), G.sb ? `${wrM(G.sx)} on a ${wrM(G.sh)} pace` : `${wrM(G.sx)} with no budget`, part(G.special, 'under pace', G.sb ? 'over pace' : 'not planned', 'on pace')],
     ['Income', `${wrM(G.inc)} of ${wrM(G.exp)} planned`, part(G.more, 'more than planned', 'less than planned', 'as planned')]]) + wrDone;
   wrStory('month', 'Your ' + monthName(ym), [['ink', seal + wrTop(esc(monthName(ym)), Math.abs(f.gross), '', `${sub ? `<b class="${d >= -0.5 ? 't-good' : 't-bad'}">${sub}</b> ` : ''}${why.length ? `You ${wrAnd(why)}.` : ''}`, { ms: 1700 }) + bars + wrRows([
     first,
-    sl && [`Unused budget`, `${esc(sl.n)} peaked at ${wrM(sl.hi)} in ${sl.k} months, on a ${wrM(sl.b)} budget. <button class="wr-lk" data-wr="trim" data-id="${esc(sl.id)}" data-to="${sl.to}">Lower it</button>`, `${wrM(sl.left * 12)}<small class="wr-mv">a year</small>`]
+    sl ? [`Unused budget`, `${esc(sl.n)} peaked at ${wrM(sl.hi)} in ${sl.k} months, on a ${wrM(sl.b)} budget. <button class="wr-lk" data-wr="trim" data-id="${esc(sl.id)}" data-to="${sl.to}">Lower it</button>`, `${wrM(sl.left * 12)}<small class="wr-mv">a year</small>`] : seen[1]
   ]) + (p2 ? '' : wrDone)], p2 && ['ink', p2]].filter(Boolean), ym);
 }
 
@@ -3699,12 +3709,17 @@ function insSlack(ym, nx) {
   return budgetCats(nx).map(c => { const hi = Math.max(...ms.map(m => spendByCat(m)[c.id] || 0)), to = Math.ceil(hi / 10) * 10; return { id: c.id, n: catName(c.id), hi, to, b: avg(c.id), k: ms.length, left: avg(c.id) - to }; })
     .filter(x => x.hi > 0.5 && x.left >= 20 && x.left >= x.b * .1).sort((a, b) => b.left - a.left)[0] || null;
 }
-// More often, or more expensive: the daily category where either one moved the most against the three months before.
+// What stood out: budgets you went over, the ones that cost the most over their run of months first, and whether it was
+// more often or pricier than the three months before. In a month with none, what rose the most. It takes four buys to say
+// how often or how pricey, and Other is a mix of things, where neither says much.
 function insMix(ym) {
-  const pv = insMonths(addMonths(ym, -1), 3); if (pv.length < 2) return null;
-  const of = (id, l) => { const x = l.flatMap(m => monthTx(m).filter(t => t.type === 'exp' && t.cat === id && spendAmt(t) > 0)), sum = x.reduce((n, t) => n + spendAmt(t), 0); return { n: x.length / l.length, a: x.length ? sum / x.length : 0 }; };
-  return budgetCats(ym).filter(c => !isMonthly(c)).map(c => { const was = of(c.id, pv), now = of(c.id, [ym]), often = (now.n - was.n) * (now.a + was.a) / 2, dear = (now.a - was.a) * (now.n + was.n) / 2; return { n: catName(c.id), was, now, often, dear, top: Math.max(often, dear) }; })
-    .filter(x => x.was.n >= 4 && x.now.n >= 4 && x.top >= 20 && x.top >= x.was.n * x.was.a * .1).sort((a, b) => b.top - a.top)[0] || null;
+  const since = savingsSince(), pv = insMonths(addMonths(ym, -1), 3), of = (id, l) => { const x = l.flatMap(m => monthTx(m).filter(t => t.type === 'exp' && t.cat === id && spendAmt(t) > 0)), sum = x.reduce((n, t) => n + spendAmt(t), 0); return { n: x.length / l.length, a: x.length ? sum / x.length : 0, s: sum / l.length }; };
+  const all = budgetCats(ym).filter(c => c.id !== 'other').map(c => {
+    const now = of(c.id, [ym]), was = pv.length > 1 ? of(c.id, pv) : null, often = was ? (now.n - was.n) * (now.a + was.a) / 2 : 0, dear = was ? (now.a - was.a) * (now.n + was.n) / 2 : 0, top = Math.max(often, dear), d = m => { const x = budgetCats(m).find(z => z.id === c.id); return x ? (spendByCat(m)[c.id] || 0) - x.budget : 0; };
+    let run = 0, sum = 0; for (let m = ym; m >= since && d(m) > 0.5; m = addMonths(m, -1)) { run++; sum += d(m); }
+    return { id: c.id, n: catName(c.id), b: c.budget, mo: isMonthly(c), now, was, top, d: d(ym), run, sum, up: was && was.n >= 4 && now.s >= was.s && top >= 20 && top >= was.s * .1 ? (often > dear ? 'often' : 'dear') : '' };
+  }).filter(x => x.now.n >= 4), over = x => x.d >= 20 && x.d >= x.b * .1;
+  return all.filter(x => over(x) || x.up).sort((a, b) => over(b) - over(a) || (over(a) ? b.sum - a.sum : b.top - a.top));
 }
 // Weekday and weekend amounts scaled down together, to the nearest 50 cents.
 const wrTrimAllow = (a, to, was) => ({ wd: Math.round(a.wd * to / was * 2) / 2, we: Math.round(a.we * to / was * 2) / 2 });

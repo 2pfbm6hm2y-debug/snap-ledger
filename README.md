@@ -155,7 +155,7 @@ purchase is. Below it, Special Spending comes off to give **net savings**, which
 balances and the end-of-month projection in Cards. Each month's bar is gross savings: the
 solid part is net savings and the hollow part is what Special Spending took, against the
 target line. At the bottom, the year so far: gross savings, less Special Spending, gives net
-savings. Tap Special Spending to see the year by category, each trip with its total and entries.
+savings. Go back to an earlier month and the year stops there, here and under Special Spending. Tap Special Spending to see the year by category, each trip with its total and entries.
 
 ## Wraps for a week, a month and a year
 
@@ -167,11 +167,13 @@ the row says so, because they'd change the figures.
   before, and what you can spend a day until Sunday. Its second page draws the month so far against
   your budget and your usual month, which is the average of up to six before it, and what the week did to
   projected savings.
-- **The month** shows what you saved against your target and which categories did it. It points out a category
-  that got pricier or more frequent, and a budget you haven't needed in the last six months. **Lower it** opens a budget
+- **The month** shows what you saved against your target and which categories did it. It points out the budget
+  you've overspent the most, counted over the months in a row it went over, and whether that's from more buys
+  or pricier ones than usual. It also shows a budget you haven't needed in the last six months. **Lower it** opens a budget
   for next month with that amount filled in, and nothing changes until you save it. The second page is
-  the year: what it's heading to save if the months left go to budget, how much that changed from the month
-  before, and what changed it, from everyday spending, Special Spending and income.
+  the year: what it's heading to save if the months left go to plan, how much that changed from the month
+  before, and what changed it, from everyday spending, Special Spending and income. Special Spending is held
+  against that month's even share of its yearly budget.
 - **The year** waits through January and February. It goes from your target to what you saved, through Special
   Spending against an even pace, to where next year is heading, and ends with a picture you can save. The amounts on it can be hidden.
 

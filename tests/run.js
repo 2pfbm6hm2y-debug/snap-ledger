@@ -221,10 +221,10 @@ const tests = {
   async 'the month wrap explains the month and the way to the year, and its figures add up'() {
     const p = await open({ data: F.full }); await p.click('.wr-card [data-wr=month]');
     // December: 4,000 less 1,060, against a target of 4,000 less 1,430.
-    const a = await p.text('.wr-in'); assert.match(a, /December S\$2,940 Saved, S\$370 above target You spent S\$370 under budget\./); assert.match(a, /Food & Drinks, pricier 20 buys this month, usually 20 S\$20 Up from S\$15/); assert.match(a, /Unused budget Food & Drinks peaked at S\$400 in 6 months, on a S\$600 budget\. Lower it S\$2,400 a year/); await p.shot('wrap-month-1');
+    const a = await p.text('.wr-in'); assert.match(a, /December S\$2,940 Saved, S\$370 above target You spent S\$370 under budget\./); assert.match(a, /Food & Drinks, pricier 20 buys, usually 20\. S\$20 Up from S\$15/); assert.match(a, /Unused budget Food & Drinks peaked at S\$400 in 6 months, on a S\$600 budget\. Lower it S\$2,400 a year/); await p.shot('wrap-month-1');
     await p.click('[data-wr=next]');
-    // The year: 11 x 3,040 + 2,940 - 1,500 saved, against 12 x 2,570 - 1,200. After November it was heading for 11 x 3,040 + 2,570 - 1,500.
-    const b = await p.text('.wr-in'); assert.match(b, /Saved in 2026 S\$34,880 S\$5,240 above target\./); assert.match(b, /Change from November \+S\$370 Everyday spending S\$1,060 on a S\$1,430 budget \+S\$370 under budget Special Spending S\$1,500 of S\$1,200 spent this year S\$0 no change Income S\$4,000 of S\$4,000 planned S\$0 as planned Done$/); await p.shot('wrap-month-2');
+    // The year: 11 x 3,040 + 2,940 - 1,500 saved, against 12 x 2,570 - 1,200. December's share of the 1,200 is 102, and none was spent.
+    const b = await p.text('.wr-in'); assert.match(b, /Saved in 2026 S\$34,880 S\$5,240 above target\./); assert.match(b, /Change from November \+S\$472 Everyday spending S\$1,060 on a S\$1,430 budget \+S\$370 under budget Special Spending S\$0 on a S\$102 pace \+S\$102 under pace Income S\$4,000 of S\$4,000 planned S\$0 as planned Done$/); await p.shot('wrap-month-2');
     await p.click('[data-wr=done]'); assert.equal((await p.saved()).settings.wraps.month, '2026-12');
   },
   async 'lowering an unused budget from the month wrap starts next month, and one undo takes it back'() {
@@ -248,24 +248,48 @@ const tests = {
     await p.click('[data-act=month][data-k="-1"]'); await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); await p.click('[data-wr=year]'); assert.match(await p.text('.wr-in'), /2026 S\$34,880 saved/);
   },
   async 'the bridge from last month adds up, with every part in it'() {
-    // November: 500 less income, 700 more shopping, 60 with no budget, and a trip that takes Special Spending from 1,100 to 1,600 of 1,200.
+    // November: 500 less income, 700 more shopping, 60 with no budget, and a 500 trip against 30 days' share of 1,200, which is 99.
     const data = JSON.parse(JSON.stringify(F.full)), T = data.months, tx = (id, d, cat, amt) => Object.assign({}, T['2026-11'].txns[0], { id, d, cat, amt }), sp = l => l.filter(t => t.cat === 'special'); delete T['2026-12']; delete T['2027-01'];
     sp(T['2026-09'].txns)[0].amt = 500; T['2026-11'].txns.find(t => t.cat === 'salary').amt = 3500; T['2026-11'].txns.push(tx('x1', '2026-11-21', 'shopping', 700), tx('x2', '2026-11-22', 'fun', 60), tx('x3', '2026-11-23', 'special', 500));
     const p = await open({ data, now: '2026-12-14T12:00:00+08:00' }); await p.click('.wr-card [data-wr=month]'); assert.match(await p.text('.wr-in'), /S\$790 below target You spent S\$230 over budget, S\$60 outside your budgets and earned S\$500 less than planned\./); await p.click('[data-wr=next]');
-    // October: 10 x 3,040 - 1,100 + 2 x 2,570 - 100. November takes off 290, 400 and 500.
-    assert.match(await p.text('.wr-in'), /projected S\$33,150 S\$3,510 above target\. S\$30,580 saved so far\. .* Change from October −S\$1,190 Everyday spending S\$1,720 on a S\$1,430 budget, S\$60 of it unbudgeted −S\$290 over budget Special Spending S\$1,600 of S\$1,200 spent this year −S\$400 over budget Income S\$3,500 of S\$4,000 planned −S\$500 less than planned Done$/); await p.shot('wrap-bridge');
+    // 10 x 3,040 + 2,540 - 760 - 1,600 saved, then December to plan: 2,570 - 102. November took off 290, 401 and 500.
+    assert.match(await p.text('.wr-in'), /projected S\$33,048 S\$3,408 above target\. S\$30,580 saved so far\. .* Change from October −S\$1,191 Everyday spending S\$1,720 on a S\$1,430 budget, S\$60 of it unbudgeted −S\$290 over budget Special Spending S\$500 on a S\$99 pace −S\$401 over pace Income S\$3,500 of S\$4,000 planned −S\$500 less than planned Done$/); await p.shot('wrap-bridge');
+  },
+  async 'the month wrap points out a budget that goes over month after month, with how often and how pricey'() {
+    // Taxi, a monthly budget of 60: five rides at 16 a month, nine in December, and in August five at 24. Other goes over by more, and is left out.
+    const data = JSON.parse(JSON.stringify(F.full)); data.settings.categories.push({ id: 'taxi', name: 'Taxi', type: 'exp', budget: 60, freq: 'monthly' }, { id: 'other', name: 'Other', type: 'exp', budget: 50, freq: 'monthly' });
+    Object.keys(data.months).filter(m => m < '2027').forEach(m => { const T = data.months[m].txns, add = (n, cat, amt) => { for (let i = 0; i < n; i++) T.push(Object.assign({}, T[0], { id: cat + m + i, d: `${m}-${10 + i}`, cat, amt, type: 'exp' })); }; add(m === '2026-12' ? 9 : 5, 'taxi', m === '2026-08' ? 24 : 16); add(5, 'other', 40); });
+    const p = await open({ data }); await p.click('.wr-card [data-wr=month]');
+    // Over by 20 in ten months, 60 in August and 84 in December.
+    assert.match(await p.text('.wr-in'), /Taxi, more often Over budget 12 months in a row, S\$344 in all\. About S\$16 a ride, usually S\$16\. 9× Up from 5 Unused budget/); await p.shot('wrap-over'); await p.keyboard.press('Escape');
+    for (let i = 0; i < 2; i++) await p.click('[data-act=month][data-k="-1"]'); await p.click('.wr-re'); assert.match(await p.text('.wr-in'), /Taxi, over again Over budget 11 months in a row, S\$260 in all\. About S\$16 a ride\. 5× Budget covers 3/); await p.keyboard.press('Escape');
+    for (let i = 0; i < 3; i++) await p.click('[data-act=month][data-k="-1"]'); await p.click('.wr-re'); assert.match(await p.text('.wr-in'), /Taxi, pricier Over budget 8 months in a row, S\$200 in all\. 5 rides, usually 5\. S\$24 Up from S\$16/);
+  },
+  async 'this month is striped as projected in savings by month, both parts of it, and past months are solid'() {
+    const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2027-01'].txns; T.push(Object.assign({}, T.find(t => t.type === 'exp'), { id: 'sp1', cat: 'special', amt: 400 }));
+    const p = await open({ data }); await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+    const bars = await p.locator('.sv-row').evaluateAll(l => l.map(r => ['.save-fill', '.save-sp'].map(q => r.querySelector(q)).filter(Boolean).map(e => getComputedStyle(e).backgroundImage.includes('repeating'))));
+    assert.deepEqual(bars.pop(), [true, true]); assert(bars.length >= 5 && bars.every(b => b.every(x => !x)), JSON.stringify(bars)); await p.locator('.sv-chart').scrollIntoViewIfNeeded(); await p.shot('stats-savings');
+  },
+  async 'looking back at a month, the year stops there'() {
+    const p = await open({ data: F.full }), open1 = () => p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+    for (let i = 0; i < 5; i++) await p.click('[data-act=month][data-k="-1"]'); await open1();
+    // To August: 8 x 3,040, and 600 of the year's 1,500 on Special Spending.
+    assert.match(await p.text('.sv-year'), /^2026 to August Gross savings S\$24,320(\.00)? Special Spending −S\$600(\.00)? Net savings S\$23,720(\.00)?( |$)/); assert.match(await p.text('#special'), /Within budget .*2026 to August S\$600.* Budget S\$1,200(\.00)? S\$600(\.00)? left/); await p.shot('stats-back');
+    await p.click('.spf[data-scope=year]'); assert.match(await p.text('#sheet'), /S\$600 in 2026 up to August\./); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+    for (let i = 0; i < 4; i++) await p.click('[data-act=month][data-k="1"]'); await open1(); assert.match(await p.text('.sv-year'), /^2026 Gross savings S\$36,380/); assert.match(await p.text('#special'), /Over budget .*2026 S\$1,500.* S\$300(\.00)? over budget/);
   },
   async 'a stamp opens a past month, part-way to the year end'() {
     const p = await open({ data: F.full }); for (let i = 0; i < 5; i++) await p.click('[data-act=month][data-k="-1"]'); await p.shot('wrap-stamp'); await p.click('.wr-re'); assert.match(await p.text('.wr-in'), /^Aug August S\$3,040 Saved, S\$470 above target/); assert.equal(await p.locator('[data-wr=trim]').count(), 0); await p.click('[data-wr=next]');
-    // 8 x 3,040 - 600 saved. If the rest goes to budget, that plus 4 x 2,570, less the 600 of Special Spending budget left.
-    const b = await p.text('.wr-in'); assert.match(b, /2026 savings, projected S\$33,400 S\$3,760 above target\. S\$23,720 saved so far\./); assert.match(b, /S\$33,400Projected/); assert.match(b, /Change from July \+S\$470 Everyday .* S\$600 of S\$1,200 spent this year S\$0 no change/);
+    // 8 x 3,040 - 600 saved. If the rest goes to plan, that plus 4 x 2,570, less 122 days' share of the 1,200.
+    const b = await p.text('.wr-in'); assert.match(b, /2026 savings, projected S\$33,599 S\$3,959 above target\. S\$23,720 saved so far\./); assert.match(b, /S\$33,599Projected/); assert.match(b, /Change from July \+S\$572 Everyday .* S\$0 on a S\$102 pace \+S\$102 under pace/);
     await p.click('[data-wr=done]'); assert.equal(await p.locator('.wr').count(), 0); const w = (await p.saved()).settings.wraps; assert.equal(w.month, '2026-08'); await p.click('[data-act=tab][data-tab=ledger], [data-tab=ledger]'); await p.tab('stats');
   },
   async 'wraps hold up for a year that started part-way, and without budgets'() {
     const late = JSON.parse(JSON.stringify(F.full)); Object.keys(late.months).forEach(k => { if (k < '2026-09') delete late.months[k]; });
     let p = await open({ data: late }); await p.click('.wr-card [data-wr=month]'); await p.click('[data-wr=next]');
-    // Four months: 3 x 3,040 + 2,940 - 900 saved, against 4 x 2,570 - 1,200. Special Spending left unspent stays saved.
-    assert.match(await p.text('.wr-in'), /Saved in 2026 S\$11,160 S\$2,080 above target\. S\$9,080Target S\$11,160Saved S O N D Change from November \+S\$670 .* Special Spending S\$900 of S\$1,200 spent this year \+S\$300 left unspent/); await p.click('[data-wr=done]');
+    // Four months: 3 x 3,040 + 2,940 - 900 saved, against 4 x 2,570 - 1,200. The 1,200 is spread over their 122 days.
+    assert.match(await p.text('.wr-in'), /Saved in 2026 S\$11,160 S\$2,080 above target\. S\$9,080Target S\$11,160Saved S O N D Change from November \+S\$675 .* Special Spending S\$0 on a S\$305 pace \+S\$305 under pace/); await p.click('[data-wr=done]');
     await p.click('.wr-card [data-wr=year]'); for (let i = 0; i < 3; i++) await p.click('[data-wr=next]'); assert.match(await p.text('.wr-in'), /That's S\$2,404 a month, S\$386 less than the 4 months you have in 2026/); await p.shot('wrap-year-part');
     const none = JSON.parse(JSON.stringify(F.full)); none.settings.categories.forEach(c => { c.budget = null; });
     p = await open({ data: none, ready: '.hero' }); assert.deepEqual(await p.locator('.wr-card [data-wr]').evaluateAll(l => l.map(b => b.dataset.wr)), ['month', 'year']);
