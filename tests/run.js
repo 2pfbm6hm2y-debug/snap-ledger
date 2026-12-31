@@ -13,7 +13,7 @@ let browser, base;
 const errors = [];
 
 async function open(opt = {}) {
-  const c = await browser.newContext({ viewport: { width: opt.w || 390, height: opt.h || 844 }, colorScheme: opt.dark ? 'dark' : 'light', hasTouch: true, timezoneId: 'Asia/Singapore', locale: 'en-SG', reducedMotion: opt.motion ? 'no-preference' : 'reduce', serviceWorkers: opt.sw ? 'allow' : 'block' });
+  const c = await browser.newContext({ viewport: { width: opt.w || 390, height: opt.h || 844 }, colorScheme: opt.dark ? 'dark' : 'light', ...(opt.ua ? { userAgent: opt.ua } : {}), hasTouch: true, timezoneId: 'Asia/Singapore', locale: 'en-SG', reducedMotion: opt.motion ? 'no-preference' : 'reduce', serviceWorkers: opt.sw ? 'allow' : 'block' });
   const p = await c.newPage();
   p.setDefaultTimeout(5000);
   p.on('pageerror', e => errors.push(e.stack.slice(0, 400)));
@@ -29,7 +29,7 @@ async function open(opt = {}) {
     }), [opt.data || F, !!opt.noInbox]);
   }
   await p.goto(base);
-  await p.waitForSelector(opt.empty ? '#sheet h2, .banner' : opt.ready || '#liq');
+  await p.waitForSelector(opt.empty ? '.wr-welcome' : opt.ready || '#liq');
   p.text = async s => (await p.innerText(s)).replace(/\s+/g, ' ').trim();
   p.tab = t => p.click(`[data-tab=${t}]`);
   p.saved = () => p.evaluate(() => new Promise(res => setTimeout(() => { const r = indexedDB.open('snapledger', 1); r.onsuccess = () => { const s = r.result.transaction('kv').objectStore('kv'), k = s.getAllKeys(), v = s.getAll(); v.onsuccess = () => { r.result.close(); res(Object.fromEntries(k.result.map((x, i) => [x, v.result[i]]))); }; }; }, 120)));
@@ -239,6 +239,12 @@ const tests = {
       const p = await open({ data, now }); await p.click('.wr-card [data-wr=week]'); assert.match(await p.text('.wr-in'), /Your week ahead S\$247 for the week\. January’s budget starts Friday S\$31 a weekday S\$41 a weekend day$/);
     }
   },
+  async 'today\'s panel says left while there is some, and over beside the amount once it is used up'() {
+    // Daily budgets are 1,250 / 31, so 40 a day. The ledger has 6.50 of food today, then 60 more.
+    const p = await open(); assert.match(await p.getAttribute('#liq', 'aria-label'), /^S\$\d+ left today, of S\$\d+ allowance, S\$7 spent$/); assert.match(await p.locator('#liq').textContent(), /^Left today/);
+    const data = JSON.parse(JSON.stringify(F)), T = data.months['2027-01'].txns; T.push(Object.assign({}, T.find(t => t.d === '2027-01-14'), { id: 'more', amt: 60 }));
+    const q = await open({ data }); assert.match(await q.getAttribute('#liq', 'aria-label'), /^S\$26 over today, S\$67 spent of S\$40 allowance$/); assert.match(await q.locator('#liq').textContent(), /^TodayDay 14 of 31S\$26overS\$67 spent of S\$40 allowance/); await q.shot('today-over');
+  },
   async 'an ongoing month is measured against today\'s plan to its last day, and a finished one against its budget'() {
     // December: 890 on daily budgets of 1,250, 170 of 180 on bills, and 600 more shopping, so 1,660 of 1,430.
     const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2026-12'].txns; delete data.months['2027-01']; T.push(Object.assign({}, T[0], { id: 'big', d: '2026-12-20', cat: 'shopping', amt: 600, type: 'exp' }));
@@ -356,10 +362,30 @@ const tests = {
     if (await p.locator('.ln-c.unsure').count()) for (let i = await p.locator('.ln-c.unsure').count(); i--;) { await p.locator('.ln-c.unsure').first().selectOption('food'); }
     await p.click('[data-act=imp-approve]'); await p.waitForTimeout(100); assert.equal((await p.saved())['month:2027-01'].txns.length, F.months['2027-01'].txns.length + 2);
   },
-  async 'first open, example data, and starting a ledger'() {
-    const p = await open({ empty: true, noInbox: true }); await p.waitForTimeout(300); await p.shot('welcome-1');
-    for (let i = 0; i < 12 && !(await p.locator('#sheet .lv, #sheet [name=lv], #sheet [data-act=wl-pick]').count()); i++) { const n = p.locator('#sheet .sheet-actions .btn.primary, #sheet .btn.primary'); await n.first().click(); await p.shot('welcome-' + (i + 2)); }
-    await p.locator('#sheet .btn.primary').first().click(); await p.waitForTimeout(200); await p.shot('welcome-end');
+  async 'the welcome can be played with, then starts a ledger'() {
+    const p = await open({ empty: true, noInbox: true }), next = () => p.click('.wr-welcome .btn[data-wr=next]'), buy = n => p.click(`[data-wl=buy] >> nth=${n}`), panel = () => p.getAttribute('#liqW', 'aria-label');
+    assert.match(await panel(), /^S\$60 left today/); await p.shot('welcome-1');
+    await buy(0); await p.waitForTimeout(80); assert.match(await panel(), /^S\$51 left today, of S\$60 allowance, S\$9 spent$/); assert.match(await p.text('.wl-tm'), /starts at S\$60 again/);
+    await buy(2); await p.waitForTimeout(80); assert.match(await panel(), /^S\$38 over today, S\$98 spent of S\$60 allowance$/); assert.match(await p.text('.wl-tm'), /drops to S\$58, so the month stays on budget/); await p.shot('welcome-over');
+    await p.click('[data-wl=unbuy]'); await p.waitForTimeout(80); assert.match(await panel(), /^S\$51 left/);
+    await next(); await p.click('[data-wl=add]'); assert.match(await p.text('.wl-mail'), /S\$59\.45 logged in one tap/); assert.equal(await p.locator('.wl-ck').evaluateAll(e => e.filter(x => x.offsetParent).length), 3); await p.shot('welcome-2');
+    await next(); assert.match(await p.text('.wl-sv'), /S\$1,840 .*S\$160 short of target/); await p.fill('#wl-r', '50'); assert.match(await p.text('.wl-sv'), /S\$2,000 .*On target/); await p.shot('welcome-3');
+    await next(); assert.match(await p.text('.wr-in'), /S\$63 under.*Free, with no ads/); await p.shot('welcome-4');
+    await p.click('[data-wl=start]'); assert.equal(await p.locator('.wr').count(), 0); assert.equal(await p.locator('#sheet .lv-opt').count(), 3); await p.shot('welcome-level');
+    await p.click('[data-act=wl-start]'); await p.waitForTimeout(200); assert.match(await p.text('#sheet'), /Add your first card/);
+    const d = await p.saved(); assert.equal(d.settings.level, 'budget'); assert.deepEqual(d.settings.accounts, []);
+    await p.reload(); await p.waitForTimeout(400); assert.equal(await p.locator('.wr-welcome').count(), 0);
+  },
+  async 'closing the welcome leaves the example to look around, and an iPhone is sent to its Home Screen first'() {
+    const p = await open({ empty: true, noInbox: true }); await p.click('.wr-x'); assert.match(await p.text('.banner'), /Example data/); await p.reload(); await p.waitForSelector('#liq'); assert.equal(await p.locator('.wr-welcome').count(), 0);
+    const q = await open({ empty: true, noInbox: true, ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1' }); for (let i = 0; i < 3; i++) await q.keyboard.press('ArrowRight');
+    await q.click('[data-wl=start]'); assert.match(await q.text('.wr-welcome'), /Add to Home Screen/); await q.shot('welcome-home'); await q.click('[data-wl=stay]'); assert.equal(await q.locator('#sheet .lv-opt').count(), 3);
+  },
+  async 'the welcome opened from your own ledger shows only made-up figures, changes nothing and can be shared'() {
+    const p = await open(), was = await p.saved(); await p.click('[data-act=settings]'); await p.evaluate(() => document.querySelectorAll('#sheet details').forEach(d => { d.open = true; })); await p.click('[data-act=wl-open]');
+    assert.match(await p.getAttribute('#liqW', 'aria-label'), /^S\$60 left today/); await p.click('[data-wl=buy] >> nth=1'); for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight');
+    assert.equal(await p.locator('[data-wl=start]').count(), 0); await p.evaluate(() => { navigator.share = async x => { window.shared = x; }; }); await p.click('[data-wl=share]'); assert.deepEqual(Object.keys(await p.evaluate(() => window.shared)), ['title', 'text', 'url']); assert.equal(await p.evaluate(() => window.shared.url === location.origin + location.pathname), true);
+    await p.click('.wr-two [data-wr=done]'); assert.match(await p.getAttribute('#liq', 'aria-label'), /S\$7 spent/); assert.deepEqual(await p.saved(), was);
   },
   async 'works offline, with its font and styles'() {
     const p = await open({ sw: true }); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async () => { const k = (await caches.keys()).find(x => x.includes('-app-')); return k && await (await caches.open(k)).match('./fonts/newsreader.woff2'); }, null, { timeout: 20000 });
@@ -370,6 +396,9 @@ const tests = {
 };
 for (const [w, h, dark] of [[390, 844, 0], [390, 844, 1], [360, 660, 0]]) tests[`every screen fits at ${w} wide, ${dark ? 'dark' : 'light'}`] = async () => {
   const q = await open({ w, h, dark, data: F.full });
+  const v = await open({ w, h, dark, empty: true, noInbox: true });
+  for (let i = 0; i < 4; i++) { if (i) await v.keyboard.press('ArrowRight'); else for (const n of [0, 1, 2, 2]) await v.click(`[data-wl=buy] >> nth=${n}`); await v.waitForTimeout(60);
+    assert.deepEqual(await v.evaluate(() => { const e = document.querySelector('.wr-in'), r = e.getBoundingClientRect(); return [Math.max(0, e.scrollHeight - e.clientHeight), ...[...e.querySelectorAll('p,b,small,button,h2')].filter(x => { const b = x.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1); }).map(x => x.textContent)]; }), [0], 'welcome page ' + (i + 1)); }
   for (const id of ['week', 'month', 'year']) { await q.click(`.wr-card [data-wr=${id}]`); for (let i = 1; ; i++) {
     const o = await q.evaluate(() => { const e = document.querySelector('.wr-in'), r = e.getBoundingClientRect(); return [e.scrollHeight - e.clientHeight, ...[...e.querySelectorAll('p,dt,dd,b,small,button,canvas')].filter(x => { const b = x.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1); }).map(x => x.className + ' ' + x.textContent)]; });
     assert(o[0] <= 2 && o.length === 1, `${id} wrap, page ${i}: ${o}`); await q.shot(`${dark ? 'dark' : 'light'}${w}-wrap-${id}-${i}`); if (await q.locator('.wr.last').count()) break; await q.click('[data-wr=next]'); } await q.click('[data-wr=done]'); }

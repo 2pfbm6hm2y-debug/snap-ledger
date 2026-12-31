@@ -1,7 +1,7 @@
 {
   "name": "Snap Ledger",
   "short_name": "Ledger",
-  "description": "Expense ledger that reads card statement screenshots on your phone.",
+  "description": "Know what you can spend today. Payments log themselves from your bank’s alert emails, and everything stays on your phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
