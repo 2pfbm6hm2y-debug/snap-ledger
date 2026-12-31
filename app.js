@@ -3336,7 +3336,7 @@ function quickSheet(t) {
   pad.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
   const aft = div('q-after'), sugg = $('#f-sugg'), raw = sh.querySelector('.raw'); aft.setAttribute('aria-live', 'polite');
   // A new entry starts on the merchant with the phone's keyboard. Picking a suggestion or tapping Next moves to the amount.
-  h.after(...[f('#f-m'), raw, sugg, amtW, aft].filter(Boolean)); aft.after(cats2); cats2.after(cards);
+  h.after(...[f('#f-m'), raw, sugg, amtW].filter(Boolean)); amtW.append(aft); amtW.after(cats2); cats2.after(cards);
   // Type and date come first, so changing the type never moves them. Transfers and paybacks get one card with
   // a line for each side of the move instead of the category and card buttons.
   const meta = div('q-meta', 'row2'), mv = div('q-mv'); meta.append(f('#f-kind'), f('#f-date')); h.after(meta, $('#f-paid-w'));
@@ -3990,24 +3990,26 @@ function budgetLive() {
 document.addEventListener('input', e => { if (e.target.closest && (e.target.closest('.bg-row') || e.target.id === 's-inc')) budgetLive(); });
 
 /* ---------- before you add it ----------
-   Works out the figures as if the entry were already in, with the app's own sums, then takes it out again. */
+   Works out the figures as if the entry were already in, with the app's own sums, then takes it out again.
+   They show in two short lines at the right of the amount box, so nothing below moves. */
 function preview() {
   const s = S.sheet, el = $('#q-after'); if (!el || !s) return;
-  const kind = $('#f-kind').value, v = calcAmt($('#f-amt').value), d = $('#f-date').value, cat = $('#f-cat').value, show = h => { if (el._h !== h) { el.innerHTML = h; el._h = h; } };
+  const kind = $('#f-kind').value, v = calcAmt($('#f-amt').value), d = $('#f-date').value, cat = $('#f-cat').value, show = (a, b) => { const h = a && `<span>${a}</span> <span>${b}</span>`; if (el._h !== h) { el.innerHTML = h; el._h = h; } }, left = n => `Leaves <b>${money(Math.max(0, n))}</b>`, bad = s => `<b class="t-bad">${s}</b>`;
   if (!(v > 0) || !(kind === 'exp' || kind === 'sp') || !/^\d{4}-\d\d-\d\d$/.test(d) || !catById(cat)) return show('');
-  if (ymOf(d) !== thisYm()) return show(`Counts in ${esc(monthName(ymOf(d)))}’s spending`);
+  if (ymOf(d) !== thisYm()) return show('Counts in', esc(monthName(ymOf(d))));
   const by = $('#f-ow').value, oa = parseAmt($('#f-owa').value), ym = ymOf(d), M = mo()[ym] || (mo()[ym] = { month: ym, txns: [] }), was = M.txns;
   const rec = { id: 'preview', d, amt: round2(v), type: 'exp', acc: $('#f-acc').value, cat }; if (by) rec.owed = { by, amt: isFinite(oa) && oa > 0 ? Math.min(oa, v) : v };
   moneyDp = 0;
   try {
     M.txns = was.filter(t => t.id !== s.id).concat(rec);
     const P = monthPlan(ym), c = P.withB.find(x => x.id === cat);
-    if (kind === 'sp') return show("Your daily allowance stays the same");
+    if (kind === 'sp') return show('Daily allowance', 'stays the same');
     if (!c) return show('');
-    if (isMonthly(c)) { const l = c.budget - P.sp[cat]; return show(l < -0.5 ? `<b class="t-bad">${esc(c.name)} would be ${money(-l)} over budget</b>` : `Leaves ${money(Math.max(0, l))} for ${esc(c.name)} this month`); }
+    if (isMonthly(c)) { const l = c.budget - P.sp[cat]; return show(l < -0.5 ? bad(money(-l) + ' over budget') : left(l), 'this month'); }
     const l = P.perDay - P.todaySp, nx = P.day < P.days ? dayLimit(ym + '-' + pad(P.day + 1)) : null;
-    if (d === todayISO()) show(l >= -0.5 ? `Leaves <b>${money(Math.max(0, l))}</b> for today` : `<b class="t-bad">${money(-l)} over today</b>${nx ? `, ${money(nx.limit)} tomorrow` : ''}`);
-    else show(`Leaves <b>${money(Math.max(0, c.budget - P.sp[cat]))}</b> for ${esc(c.name)} this month`);
+    if (d !== todayISO()) show(left(c.budget - P.sp[cat]), 'this month');
+    else if (l >= -0.5) show(left(l), 'for today');
+    else show(bad(money(-l) + ' over today'), nx ? money(nx.limit) + ' tomorrow' : '');
   } finally { M.txns = was; moneyDp = null; }
 }
 ['input', 'change', 'click'].forEach(ev => document.addEventListener(ev, () => preview()));
