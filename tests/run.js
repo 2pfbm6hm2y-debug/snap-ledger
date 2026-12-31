@@ -321,6 +321,14 @@ const tests = {
     for (let i = 0; i < 2; i++) await p.click('[data-act=month][data-k="-1"]'); await p.click('.wr-re'); assert.match(await p.text('.wr-in'), /Biggest purchase where you went over Other [^,]+, 10 Nov\. One of 5 S\$40/); await p.keyboard.press('Escape');
     for (let i = 0; i < 3; i++) await p.click('[data-act=month][data-k="-1"]'); await p.click('.wr-re'); assert.match(await p.text('.wr-in'), /Taxi [^,]+, 10 Aug\. One of 5 rides, averaging S\$26, usually S\$16 S\$26/);
   },
+  async 'the month bar on Stats is one plain colour up to what is spent, also when the month is heading over budget'() {
+    const over = JSON.parse(JSON.stringify(F.full)), T = over.months['2027-01'].txns; T.push(Object.assign({}, T.find(t => t.type === 'exp'), { id: 'big1', m: 'Test Lamp', d: '2027-01-05', amt: 500 }));
+    for (const data of [F.full, over]) for (const dark of [false, true]) {
+      const p = await open({ data, dark }), [v, b] = (await p.text('.hero .bar-sub')).replace(/,/g, '').match(/\d+/g).map(Number); assert(v < b, v + ' of ' + b);
+      const fills = await p.locator('.hero .hbar .fill').evaluateAll(l => l.map(e => [parseFloat(e.style.width), getComputedStyle(e).backgroundImage])); assert.equal(fills.length, 1); assert(Math.abs(fills[0][0] - v / b * 100) < 0.2, fills[0][0] + ' ' + v / b); assert.equal(fills[0][1], 'none');
+      assert.deepEqual(await p.locator('.hero .hbar-lab').allInnerTexts(), ['Today']); await p.shot('stats-bar-' + (data === over ? 'over-' : '') + (dark ? 'dark' : 'light'));
+    }
+  },
   async 'this month is striped as projected in savings by month, both parts of it, and past months are solid'() {
     const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2027-01'].txns; T.push(Object.assign({}, T.find(t => t.type === 'exp'), { id: 'sp1', cat: 'special', amt: 400 }));
     const p = await open({ data }); await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));

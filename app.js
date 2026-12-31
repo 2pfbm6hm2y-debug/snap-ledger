@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.4.2';
+const APP_VERSION = '2.4.3';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1011,18 +1011,18 @@ function heroSection(P) {
     h += `${leftBig(P)}
       <p class="hero-sub">Of your <span class="num">${money(P.totalB)}</span> budget.${P.spentB > 0.004 ? ` <span class="num">${money(P.spentB)}</span> already booked.` : ''}</p>`;
   }
-  // One bar for the whole budget: solid for what's spent, striped up to the likely month end. Past the
-  // budget, the bar's full width becomes the larger of the two and a marker shows where the budget is.
+  // One bar for the whole budget, filled to what's spent. Past the budget, the bar's full width becomes
+  // the amount spent and a marker shows where the budget is.
   // The other marker is where spending would be today if it followed the plan. It drops out when the
   // two would overlap.
-  const end = P.proj ? P.proj.budgeted : 0, full = Math.max(P.totalB, P.spentB, end), at = n => Math.max(0, Math.min(100, n / full * 100));
-  const pct = at(P.spentB), endPct = at(end), bk = full > P.totalB + 0.5 ? at(P.totalB) : null, mk0 = at(P.plan);
+  const full = Math.max(P.totalB, P.spentB), at = n => Math.max(0, Math.min(100, n / full * 100));
+  const pct = at(P.spentB), bk = full > P.totalB + 0.5 ? at(P.totalB) : null, mk0 = at(P.plan);
   const mk = P.isNow && mk0 > 0 && mk0 < 100 && (bk === null || bk - mk0 >= 13) ? mk0 : null;
   const fk = P.status ? P.status.k : P.past && P.spentB > P.totalB + 0.004 ? 'bad' : 'idle';
   const lab = (x, t) => x === null ? '' : `<span class="hbar-lab" style="left:${Math.min(92, Math.max(8, x)).toFixed(1)}%">${t}</span>`;
   const tick = (x, cls) => x === null ? '' : `<div class="tick${cls}" style="left:${x.toFixed(1)}%"></div>`;
   h += `<div class="hbar${mk !== null || bk !== null ? ' marked' : ''}">${lab(mk, 'Today')}${lab(bk, 'Budget')}
-      <div class="track lg">${endPct > pct ? `<div class="fill ${fk} proj" style="width:${endPct.toFixed(1)}%"></div>` : ''}<div class="fill ${fk}" style="width:${pct.toFixed(1)}%"></div>${tick(mk, '')}${tick(bk, ' bgt')}</div></div>
+      <div class="track lg"><div class="fill ${fk}" style="width:${pct.toFixed(1)}%"></div>${tick(mk, '')}${tick(bk, ' bgt')}</div></div>
     ${P.future ? '' : `<div class="bar-sub"><span class="num">${money(P.spentB)} of ${money(P.totalB)}</span><span>${P.past ? `${Math.round(P.spentB / P.totalB * 100)}% of budget` : gapText(P)}</span></div>`}`;
   const notes = [];
   if (P.isNow && P.overBills.length) notes.push(`${esc(listNames(P.overBills.map(c => c.name)))} ${P.overBills.length > 1 ? 'are' : 'is'} <span class="num">${money(P.overBills.reduce((n, c) => n + P.sp[c.id] - c.budget, 0))}</span> over budget, so there's less for daily spending.`);

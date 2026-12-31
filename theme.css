@@ -61,7 +61,7 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(110px 
 .cheer{border-radius:20px;background:var(--surface-2)}.cheer-ic{background:var(--accent-soft)}.cheer-ic svg{fill:var(--star)}
 .track,.track.lg{border-radius:8px;overflow:visible}.track{height:12px}.track.lg{height:18px;border-radius:9px}.fill,.track.lg .fill{border-radius:9px;background:var(--fill);transition:width .6s}
 .fill.good,.track.lg .fill.good{background:var(--fill-good)}.fill.warn{background:var(--fill-warn)}.fill.bad{background:var(--fill-bad)}
-.track .fill.proj{opacity:.5;background-image:repeating-linear-gradient(135deg,var(--stripe) 0 3px,transparent 3px 7px)}.tick{top:-3px;bottom:-3px;opacity:.75}
+.tick{top:-3px;bottom:-3px;opacity:.75}
 .crow{padding:14px 0;border-top:0}.crow-name{font-weight:600}.crow-st{font-size:14px}.crow-amt{font-size:13px}.bar-sub,.hbar-lab{font-size:13px}
 .save-fill,.sp-track{border-radius:8px}.sp-track{height:16px}.save-fill.net,.lgd i.pj{background-color:var(--fill)}.lgd i.net{background:var(--fill)}
 .cal{gap:5px}.cal-d{border-radius:13px}.cal-d.in{background:var(--cal-in)}
@@ -168,7 +168,6 @@ body:not(:has(#sheet-wrap:not([hidden]))):has(#fab:not([hidden])) .toast{left:16
 .num,.fig .v,.tx-amt{letter-spacing:-.01em}.tab{letter-spacing:-.01em}
 .tab.scan:not(.on) .disc{background:var(--accent-soft);color:var(--accent)}.bdg{background:var(--accent);color:var(--accent-ink)}.tab.scan.on .disc .bdg{background:var(--accent-mid);color:#141A26}
 .num,.fig .v,.tx-amt,.rv-amt .in,.sm-num{font-weight:500}.spf-k{margin-bottom:3px}
-.track.lg .fill.fill.proj{background-image:repeating-linear-gradient(135deg,var(--stripe) 0 3px,transparent 3px 7px);opacity:.7}
 
 /* Newsreader sits high in its line, so its keys and amounts are nudged down to look centred. */
 #q-pad button{padding-top:4px}.qk .in.amt{padding-block:7px 0;line-height:55px}
