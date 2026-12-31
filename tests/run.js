@@ -242,7 +242,7 @@ const tests = {
   async 'an ongoing month is measured against today\'s plan to its last day, and a finished one against its budget'() {
     // December: 890 on daily budgets of 1,250, 170 of 180 on bills, and 600 more shopping, so 1,660 of 1,430.
     const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2026-12'].txns; delete data.months['2027-01']; T.push(Object.assign({}, T[0], { id: 'big', d: '2026-12-20', cat: 'shopping', amt: 600, type: 'exp' }));
-    for (const [now, say] of [['2026-12-30', "S$280 over today's plan"], ['2026-12-31', "S$240 over today's plan"]]) { const p = await open({ data, now: now + 'T12:00:00+08:00' }); assert.equal(await p.text('.hero .bar-sub'), 'S$1,660 of S$1,430 ' + say); await p.shot('stats-' + now); }
+    for (const [now, say] of [['2026-12-30', "S$280 over today's plan"], ['2026-12-31', "S$240 over today's plan"]]) { const p = await open({ data, now: now + 'T12:00:00+08:00' }); assert.equal(await p.text('.hero .bar-sub'), 'S$1,660 of S$1,430 ' + say); assert.match(await p.text('#stats, main'), now.endsWith('30') ? /Shopping S\$556 over plan/ : /Shopping S\$550 over plan/); await p.shot('stats-' + now); }
     const p = await open({ data, now: '2027-01-01T12:00:00+08:00' }); await p.click('[data-act=month][data-k="-1"]'); assert.match(await p.text('.hero'), /S\$230 over budget/);
   },
   async 'a week wrap can be opened again from its month'() {

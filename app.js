@@ -937,10 +937,11 @@ const owedAmt = t => spendAmt(t) < 0.005 ? `<span class="tx-amt xfer">${money(t.
   : `<span class="tx-amt">${money(spendAmt(t))}<small class="tx-of">of ${money(t.amt)}</small></span>`;
 const pillOf = x => x ? `<span class="pill ${x.k}">${x.icon || ''}${esc(x.label)}</span>` : '';
 // A category against its own budget: one status, in words, the same for daily and monthly ones.
-// Monthly bills aren't paced, so they stay on track until they go over budget.
+// Monthly bills aren't paced, so they stay on track until they go over budget. In an ongoing month a daily one is
+// measured against today's plan, also once its budget is used up.
 function catState(c, P) {
   const v = P.sp[c.id] || 0, left = c.budget - v, paced = !isMonthly(c) && P.isNow, plan = paced ? P.paceTo(c) : 0;
-  if (v > c.budget + 0.004) return { k: 'bad', icon: ICON.over, label: 'Over', text: `${money(v - c.budget)} over`, long: `${money(v - c.budget)} over budget${paced && P.frac < 1 ? ` and ${money(v - plan)} over today's plan` : ''}` };
+  if (v > c.budget + 0.004) return { k: 'bad', icon: ICON.over, label: 'Over', text: paced ? `${money(v - plan)} over plan` : `${money(v - c.budget)} over`, long: `${money(v - c.budget)} over budget${paced && P.frac < 1 ? ` and ${money(v - plan)} over today's plan` : ''}` };
   if (paced && v > plan + 0.004) return { k: 'warn', icon: ICON.warn, label: 'At risk', text: `${money(v - plan)} over plan`, long: `${money(v - plan)} over today's plan` };
   // On track this month: how far under today's plan, the same measure as "over plan".
   if (paced) return { k: 'good', icon: ICON.ok, label: 'On track', text: plan - v < 0.5 ? 'On plan' : `${money(plan - v)} under plan`, long: plan - v < 0.5 ? 'Right on today\'s plan' : `${money(plan - v)} under today's plan` };
