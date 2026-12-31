@@ -239,6 +239,12 @@ const tests = {
       const p = await open({ data, now }); await p.click('.wr-card [data-wr=week]'); assert.match(await p.text('.wr-in'), /Your week ahead S\$247 for the week\. January’s budget starts Friday S\$31 a weekday S\$41 a weekend day$/);
     }
   },
+  async 'today\'s panel says left while there is some, and over beside the amount once it is used up'() {
+    // Daily budgets are 1,250 / 31, so 40 a day. The ledger has 6.50 of food today, then 60 more.
+    const p = await open(); assert.match(await p.getAttribute('#liq', 'aria-label'), /^S\$\d+ left today, of S\$\d+ allowance, S\$7 spent$/); assert.match(await p.locator('#liq').textContent(), /^Left today/);
+    const data = JSON.parse(JSON.stringify(F)), T = data.months['2027-01'].txns; T.push(Object.assign({}, T.find(t => t.d === '2027-01-14'), { id: 'more', amt: 60 }));
+    const q = await open({ data }); assert.match(await q.getAttribute('#liq', 'aria-label'), /^S\$26 over today, S\$67 spent of S\$40 allowance$/); assert.match(await q.locator('#liq').textContent(), /^TodayDay 14 of 31S\$26overS\$67 spent of S\$40 allowance/); await q.shot('today-over');
+  },
   async 'an ongoing month is measured against today\'s plan to its last day, and a finished one against its budget'() {
     // December: 890 on daily budgets of 1,250, 170 of 180 on bills, and 600 more shopping, so 1,660 of 1,430.
     const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2026-12'].txns; delete data.months['2027-01']; T.push(Object.assign({}, T[0], { id: 'big', d: '2026-12-20', cat: 'shopping', amt: 600, type: 'exp' }));

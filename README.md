@@ -141,7 +141,7 @@ Stats opens with today's allowance for your daily categories and what they've sp
 far, with a cheer when you've kept within it on recent days. The allowance is your daily
 budget, or less when you need to make up for spending above plan or a monthly bill over
 budget. It never drops below half your daily budget, and whatever that leaves unmade comes out
-of the month's savings. Below that is one bar
+of the month's savings. Once you've gone past it, the panel turns red and says how far over you are. Below that is one bar
 for the whole month's budget, with a marker for where today's plan is. A striped part shows
 where the month is likely to end if you spend your daily budget from here. Once you're over budget,
 the bar marks where the budget was, and the figure beside it is still how far you are above

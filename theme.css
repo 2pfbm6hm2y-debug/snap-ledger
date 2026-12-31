@@ -148,7 +148,7 @@ body:not(:has(#sheet-wrap:not([hidden]))):has(#fab:not([hidden])) .toast{left:16
 .field.scan-acc{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 0}.scan-acc>span{margin:0;flex:none}.scan-acc .in{width:206px;min-width:0;flex:0 1 auto}
 .bg-row.inc{border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:6px}
 .set-g{background:var(--surface);border-radius:22px;margin-bottom:10px;padding:0 16px}.set-g>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:56px;font-size:16px}.set-g>summary b{flex:1;font-weight:600}.set-g>summary small{font-size:13px;color:var(--muted)}.set-g .chev{transition:transform .2s}.set-g[open]>summary .chev{transform:rotate(90deg)}.set-g>div{padding-bottom:16px}.set-g :is(.in,.btn:not(.primary,.danger,.ghost),.mv){background-color:var(--surface-2)}
-.hero{position:relative}.ib-t{position:absolute;left:108px;top:4px;z-index:2}.ib-t .ib{margin:0}.bg-sum small:empty{display:none}.hero .ib-b{margin-top:14px}
+.hero{position:relative}.ib-t{position:absolute;left:108px;top:4px;z-index:2}.hero:has(.liq.over) .ib-t{left:70px}.ib-t .ib{margin:0}.bg-sum small:empty{display:none}.hero .ib-b{margin-top:14px}
 /* ---------- filters and search ---------- */
 .f-top{display:flex;gap:8px;align-items:flex-start;margin-right:-18px}.f-top .chips{flex:1;min-width:0;margin:0;padding-right:18px}
 #l-body>.chips,#l-body>.f-top{margin-bottom:10px}#l-body .chips{padding-block:0}#l-body>.chips{margin-bottom:14px}
