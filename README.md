@@ -145,7 +145,7 @@ of the month's savings. Below that is one bar
 for the whole month's budget, with a marker for where today's plan is. A striped part shows
 where the month is likely to end if you spend your daily budget from here. Once you're over budget,
 the bar marks where the budget was, and the figure beside it is still how far you are above
-today's plan. Tap the month for the likely month end in dollars. Below
+today's plan, up to the month's last day. Tap the month for the likely month end in dollars. Below
 it are your categories in your own order, each with one status in words, and a switch
 to see spending by card. Tap **Day by day and last six months**, or any category, to
 see each day and the months before. Slide the daily spend under Savings to see where your savings
@@ -181,8 +181,8 @@ the row says so, because they'd change the figures.
 
 In the month's second page and the year, the target is planned income less every budget, including
 Special Spending's yearly budget. The solid or hollow stamp beside a past month on Stats shows whether you hit
-that month's target. Tap it to see its wrap again. Once you've seen last week's, a stamp beside **This month** opens
-it again, and every other week's is under that month's days, in **Day by day and last six months**. For a past
+that month's target. Tap it to see its wrap again. Once you've seen a week's, it's
+under that month's days, in **Day by day and last six months**. For a past
 year's, look under **Savings by month and year**.
 
 A week needs daily budgets. A month and a year need income too, and a year at least three months of it.

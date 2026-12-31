@@ -239,12 +239,17 @@ const tests = {
       const p = await open({ data, now }); await p.click('.wr-card [data-wr=week]'); assert.match(await p.text('.wr-in'), /Your week ahead S\$247 for the week\. January’s budget starts Friday S\$31 a weekday S\$41 a weekend day$/);
     }
   },
-  async 'a week wrap can be opened again, last week from its stamp and any other from its month'() {
-    const p = await open({ data: F.full }); assert.equal(await p.locator('.hero .wr-re, .hero-month .wr-re').count(), 0);
-    await p.click('.wr-card [data-wr=week]'); await p.click('[data-wr=next]'); await p.click('[data-wr=done]');
-    await p.click('.hero-month .wr-re'); const a = await p.text('.wr-in'); assert.match(a, /^4 Jan to 10 Jan S\$221 under/); assert.match(a, /Your week ahead/); await p.keyboard.press('Escape');
+  async 'an ongoing month is measured against today\'s plan to its last day, and a finished one against its budget'() {
+    // December: 890 on daily budgets of 1,250, 170 of 180 on bills, and 600 more shopping, so 1,660 of 1,430.
+    const data = JSON.parse(JSON.stringify(F.full)), T = data.months['2026-12'].txns; delete data.months['2027-01']; T.push(Object.assign({}, T[0], { id: 'big', d: '2026-12-20', cat: 'shopping', amt: 600, type: 'exp' }));
+    for (const [now, say] of [['2026-12-30', "S$280 over today's plan"], ['2026-12-31', "S$240 over today's plan"]]) { const p = await open({ data, now: now + 'T12:00:00+08:00' }); assert.equal(await p.text('.hero .bar-sub'), 'S$1,660 of S$1,430 ' + say); assert.match(await p.text('#stats, main'), now.endsWith('30') ? /Shopping S\$556 over plan/ : /Shopping S\$550 over plan/); await p.shot('stats-' + now); }
+    const p = await open({ data, now: '2027-01-01T12:00:00+08:00' }); await p.click('[data-act=month][data-k="-1"]'); assert.match(await p.text('.hero'), /S\$230 over budget/);
+  },
+  async 'a week wrap can be opened again from its month'() {
+    const p = await open({ data: F.full }); await p.click('.wr-card [data-wr=week]'); await p.click('[data-wr=next]'); await p.click('[data-wr=done]'); assert.equal(await p.locator('.hero .wr-re').count(), 0);
+    await p.evaluate(() => { document.getElementById('days').open = true; }); assert.match(await p.text('.wr-wks'), /^Week wraps 4–10$/); await p.click('.wr-wks button'); const a = await p.text('.wr-in'); assert.match(a, /^4 Jan to 10 Jan S\$221 under/); assert.match(a, /Your week ahead/); await p.keyboard.press('Escape');
     // An older one has nothing about the week ahead, and last week's is still marked as seen. The first week of January has four days in December.
-    await p.evaluate(() => { document.getElementById('days').open = true; }); assert.match(await p.text('.wr-wks'), /^Week wraps 4–10$/); await p.click('[data-act=month][data-k="-1"]');
+    await p.click('[data-act=month][data-k="-1"]');
     await p.evaluate(() => { document.getElementById('days').open = true; }); assert.match(await p.text('.wr-wks'), /^Week wraps 30–6 7–13 14–20 21–27 28–3$/); await p.shot('week-row');
     await p.click('.wr-wks button:nth-of-type(3)'); const b = await p.text('.wr-in'); assert.match(b, /^14 Dec to 20 Dec S\$/); assert.doesNotMatch(b, /week ahead/); await p.click('[data-wr=next]'); assert.match(await p.text('.wr-in'), /^Daily spending, December so far S\$.* by the 20th/); await p.click('[data-wr=done]');
     assert.deepEqual((await p.saved()).settings.wraps, { week: '2027-01-04' });
