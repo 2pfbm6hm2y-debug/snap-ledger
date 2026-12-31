@@ -98,6 +98,9 @@ shows at the end of the box. Tap it to put it in the sum's place and carry on fr
 a category and a card. Your most used categories come first. A line under the amount shows what the entry leaves you for
 today. **Split it or get paid back** records someone else's share.
 
+For an entry dated after today, like next month's phone plan, tick **Already paid** and pick the day you paid. It then comes off
+your balance on that day, while budgets and Stats count it on the entry's own date.
+
 ## Paid for work or friends
 
 On an expense, set **Paid back by** to Work or Friends, with the whole amount or just
