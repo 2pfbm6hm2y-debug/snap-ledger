@@ -27,7 +27,7 @@ runs entirely on the phone.
 ## Install on your iPhone
 
 1. Open that address in **Safari**.
-2. Tap **Share**, then **Add to Home Screen**.
+2. Tap **Share** (behind **•••** on newer versions of Safari), then **Add to Home Screen**.
 3. Open it from the new home-screen icon while online once, so it can finish
    downloading the text reader. After that it works offline.
 
@@ -35,7 +35,12 @@ Always open it from the home-screen icon. Its data is kept separately from Safar
 
 ## Choose how deep to go
 
-The first time you open it, pick how much you want from it. You can change this any
+The first time you open it, four short pages show what it does, and you can play with each one: spend from a
+made-up allowance, add payments from email, and drag the month towards its target. To show them to someone else,
+open **Settings > About and scanning > Show Snap Ledger to a friend**. They only use made-up figures, and the last one can
+share the link.
+
+Then pick how much you want from the app. You can change this any
 time in **Settings > Your setup**, and nothing you've entered is lost.
 
 - **Track spending:** see where your money goes, by category and card.

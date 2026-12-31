@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.3.7';
+const APP_VERSION = '2.4.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2510,80 +2510,24 @@ function inboxSettings(s) {
 
 /* ---------- sheets ---------- */
 function openSheet(s) { S.sheet = s; renderSheet(); $('#sheet-wrap').hidden = false; $('#sheet').scrollTop = 0; }
-function closeSheet() { if (S.sheet && S.sheet.kind === 'welcome') lsSet('snapledger:welcomed', '1'); S.sheet = null; $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; }
+function closeSheet() { S.sheet = null; $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; }
 
 /* ---------- first-run guide ---------- */
 function isStandalone() { try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) { return false; } }
 function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 const SHARE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
-// The pitch, then how deep you want to go. Shown on first open, and from Settings to change the level.
 const CHECK_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>';
-function welcomeSteps() {
-  const steps = [{
-    icon: '<img src="icons/cards-180.png" alt="">', app: true,
-    title: 'Your money, sorted. Without the busywork.',
-    body: `<ul class="wl-pp">
-        <li><s>Typing in every expense</s><b>${CHECK_SVG}Payments log themselves from your bank's alert emails</b></li>
-        <li><s>Finding out you overspent at month end</s><b>${CHECK_SVG}Know what you can spend today</b></li>
-        <li><s>Totals that never match your bank</s><b>${CHECK_SVG}Every dollar ties back to your balance, even when friends owe you</b></li>
-      </ul><p class="muted wl-c">Private by design. Your data stays on this phone: no sign-up, no ads.</p>`
-  }, {
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg>',
-    title: 'Payments log themselves',
-    body: `<div class="wl-mock"><div class="wm-h"><span>From your bank emails</span><span class="wm-new">3 new</span></div>
-        <div class="wm-r"><span>Toast Box<small>DBS card ••1234</small></span><span class="wm-c">Food</span><span class="num">S$6.80</span></div>
-        <div class="wm-r"><span>Grab ride<small>Citi card ••5678</small></span><span class="wm-c">Transport</span><span class="num">S$14.20</span></div>
-        <div class="wm-r"><span>FairPrice<small>PayLah!</small></span><span class="wm-c">Groceries</span><span class="num">S$38.45</span></div></div>
-      <p>Turn on your bank's alert emails and each payment arrives on its own, with the amount, merchant, card and category filled in. You just tick and add. Reads DBS, PayLah! and Citi so far.</p>
-      <p>For anything else, snap a screenshot or PDF statement. It's read on this phone, matched to the card, and your category fixes are remembered.</p>`
-  }, {
-    icon: ICON.stats,
-    title: 'Know what you can spend today',
-    body: `<div class="wl-mock"><div class="wm-k">Today</div><div class="wm-big"><span class="num">S$33</span> allowance today</div>
-        <div class="track"><div class="fill good" style="width:36%"></div></div><div class="wm-s"><span>S$12 spent so far</span><span class="t-good">S$21 left</span></div>
-        <div class="wm-cheer">★ 4 days in a row within your allowance</div></div>
-      <p>Your budget becomes a daily amount that adjusts as you go, with a cheer when you're on a roll.</p>
-      <p>See where the month will end, what each day did to it, and why you're short if you are.</p>`
-  }, {
-    icon: ICON.wallet,
-    title: 'Every dollar accounted for',
-    body: `<div class="wl-mock"><div class="wm-h"><span>Owed to you</span></div>
-        <div class="wm-r"><span>Work<small>Team lunch, client taxi</small></span><span></span><span class="num">S$186.40</span></div>
-        <div class="wm-r"><span>Friends<small>Your share of dinner, paid in full</small></span><span></span><span class="num">S$72.00</span></div>
-        <div class="wm-r wm-ok-r"><span>Rewards Visa ••4821</span><span></span><span class="wm-ok">${CHECK_SVG}Matches bank</span></div></div>
-      <ul class="wl-ticks"><li>${CHECK_SVG}<span><b>Paid for friends or work?</b> Their share is tracked as owed to you, not your spending, and your balances still match.</span></li>
-        <li>${CHECK_SVG}Balances match your bank app, with one tap to confirm</li><li>${CHECK_SVG}Card bills and transfers are never counted as spending</li>
-        <li>${CHECK_SVG}Duplicates are caught across emails and screenshots</li></ul>`
-  }];
-  if (isIOS() && !isStandalone()) steps.push({
-    icon: SHARE_SVG,
-    title: 'Add it to your Home Screen',
-    body: `<ol><li>Tap the <b>Share</b> button in Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Open Snap Ledger from the new icon and carry on there.</li></ol><p class="muted">The Home Screen app keeps its own data, separate from Safari, so start your ledger there.</p>`
-  });
-  steps.push({ pick: true, icon: ICON.budget, title: 'How deep do you want to go?' });
-  return steps;
-}
 function levelPicker(sel) {
   return `<div class="lv" role="radiogroup" aria-label="How deep to go">${LEVELS.map(l => `<button class="lv-opt${l === sel ? ' on' : ''}" data-act="wl-pick" data-id="${l}" role="radio" aria-checked="${l === sel}">
       <span class="lv-dot" aria-hidden="true"></span><span class="lv-txt"><span class="lv-t">${esc(LEVEL_INFO[l].name)}${l === 'budget' ? '<span class="lv-tag">Good place to start</span>' : ''}</span>
       <span class="lv-d">${esc(LEVEL_INFO[l].desc)}</span><span class="lv-m">${esc(LEVEL_INFO[l].setup)}</span></span></button>`).join('')}</div>
     <p class="muted wl-c">You can go deeper or simpler any time in Settings.</p>`;
 }
-function renderWelcome(el, s) {
-  const steps = welcomeSteps();
-  const i = Math.max(0, Math.min(steps.length - 1, s.step || 0)), stp = steps[i], last = i === steps.length - 1;
-  if (stp.pick && !s.pick) s.pick = S.demo ? 'budget' : level();
-  const startLabel = S.demo ? 'Start my ledger' : 'Save';
-  el.innerHTML = `<div class="grab"></div>
-    <div class="wl">
-      <div class="wl-icon${stp.app ? ' app' : ''}">${stp.icon}</div>
-      <p class="wl-step">${i + 1} of ${steps.length}</p>
-      <h2>${stp.title}</h2>
-      <div class="wl-body">${stp.pick ? levelPicker(s.pick) : stp.body}</div>
-      <div class="wl-dots" aria-hidden="true">${steps.map((_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div>
-    </div>
-    <div class="sheet-actions">${i ? '<button class="btn" data-act="wl-back">Back</button>' : S.demo ? '<button class="btn" data-act="wl-tolast">Skip</button>' : '<button class="btn" data-act="wl-skip">Close</button>'}${last ? `<button class="btn primary" data-act="wl-start">${startLabel}</button>` : '<button class="btn primary" data-act="wl-next">Next</button>'}</div>
-    ${last && S.demo ? '<button class="btn ghost wide" data-act="wl-skip" style="margin-top:6px">Look around the example first</button>' : ''}`;
+// How deep to go: the last step before a new ledger, and from Settings to change it.
+function renderLevel(el, s) {
+  if (!s.pick) s.pick = S.demo ? 'budget' : level();
+  el.innerHTML = `<div class="grab"></div><h2>How deep do you want to go?</h2>${levelPicker(s.pick)}
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">${S.demo ? 'Look around' : 'Close'}</button><button class="btn primary" data-act="wl-start">${S.demo ? 'Start my ledger' : 'Save'}</button></div>`;
 }
 function renderSheet() {
   const s = S.sheet; if (!s) return;
@@ -2660,8 +2604,8 @@ function renderSheet() {
       <p class="bal-diff" id="b-diff">${balDiffNote(a.id, NaN)}</p>
       <p class="muted" style="font-size:13px">${b ? "If it doesn't match, a correction entry makes up the difference. " : `From now on, everything on this ${liab ? 'card' : 'account'} moves its balance. `}Entries dated before today that you add later are treated as already in this figure.${liab ? ' If the card is in credit, enter a minus amount.' : ''}</p>
       <div class="sheet-actions">${b ? '<button class="btn danger" data-act="bal-stop">Stop tracking</button>' : '<button class="btn" data-act="close-sheet">Cancel</button>'}<button class="btn primary" data-act="bal-save">Save</button></div>`;
-  } else if (s.kind === 'welcome') {
-    renderWelcome(el, s);
+  } else if (s.kind === 'level') {
+    renderLevel(el, s);
   } else if (s.kind === 'special') {
     specialSheet(el, s);
   } else if (s.kind === 'taxi') {
@@ -2706,7 +2650,7 @@ function renderSheet() {
       ${inboxSettings(s)}
       <div class="sub-h">Scanning</div>
       <div class="kv"><span>Remembered merchants</span><span>${ruleN} ${ruleN ? '<button class="btn ghost small" data-act="clear-rules">Forget all</button>' : ''}</span></div>
-      <button class="btn wide" data-act="wl-open" style="margin-top:4px">How Snap Ledger works</button>
+      <button class="btn wide" data-act="wl-open" style="margin-top:4px">Show Snap Ledger to a friend</button>
       <p class="muted" style="font-size:13px">Snap Ledger ${APP_VERSION}. Works offline. Screenshots and statements are read on this phone and never uploaded.</p>
       <div class="sheet-actions" style="margin-top:12px"><button class="btn wide" data-act="close-sheet">Done</button></div>`;
     foldSettings(el);
@@ -2997,10 +2941,6 @@ document.addEventListener('click', e => {
     case 'goto-month': S.month = b.dataset.ym; render(); if (S.sheet && S.sheet.kind === 'stat') renderSheet(); break;
     case 'settings': openSheet({ kind: 'settings' }); break;
     case 'close-sheet': closeSheet(); break;
-    case 'wl-next': S.sheet.step = (S.sheet.step || 0) + 1; renderSheet(); $('#sheet').scrollTop = 0; break;
-    case 'wl-back': S.sheet.step = Math.max(0, (S.sheet.step || 0) - 1); renderSheet(); $('#sheet').scrollTop = 0; break;
-    case 'wl-skip': closeSheet(); break;
-    case 'wl-tolast': S.sheet.step = 99; renderSheet(); $('#sheet').scrollTop = 0; break;
     case 'wl-pick': S.sheet.pick = id; renderSheet(); break;
     case 'wl-start': {
       const demo = S.demo, pick = (S.sheet && S.sheet.pick) || 'budget';
@@ -3009,11 +2949,11 @@ document.addEventListener('click', e => {
       else if (pick !== level()) { st().level = pick; st().setupHidden = false; saveSettings(); render(); toast(`Switched to ${LEVEL_INFO[pick].name}.`); }
       break;
     }
-    case 'wl-open': openSheet({ kind: 'welcome', step: 0 }); break;
-    case 'setup-level': openSheet({ kind: 'welcome', step: 99 }); break;
+    case 'wl-open': closeSheet(); wlOpen(); break;
+    case 'setup-level': openSheet({ kind: 'level' }); break;
     case 'setup-go': setupGo(id); break;
     case 'setup-hide': st().setupHidden = true; saveSettings(); render(); toast('Hidden. Settings has everything if you need it later.'); break;
-    case 'start': openSheet({ kind: 'welcome', step: 99 }); break;
+    case 'start': openSheet({ kind: 'level' }); break;
     case 'filter-acc': S.filterAcc = id && id !== S.filterAcc ? id : null; render(); break;
     case 'filter-cat': S.filterCat = id && id !== S.filterCat ? id : null; render(); break;
     case 'drill-cat': S.filterCat = id; S.filterAcc = null; S.tab = 'ledger'; render(); window.scrollTo(0, 0); break;
@@ -3319,18 +3259,18 @@ document.addEventListener('paste', e => {
 /* ---------- boot ---------- */
 /* The level on Stats: how much of today's allowance is left. It settles after each change. Once it's used up, the
    figure says over beside it, and the line below is what was spent, so it can't be read as what's left. */
-{
+const lvMake=k=>{
 const W=354,H=148,still=matchMedia('(prefers-reduced-motion:reduce)');
 let y=0,v=0,amp=0,ph=0,to=0,raf=0;
-const draw=()=>{const a=document.getElementById('lvA');if(!a)return false;const t=H-y;let p=`M0 ${H}V${t.toFixed(1)}`;
-  for(let x=0;x<=W+8;x+=8)p+=`L${x} ${(t+Math.sin(x/38+ph)*amp+Math.sin(x/21-ph*1.4)*amp*.4).toFixed(1)}`;p+=`V${H}Z`;a.setAttribute('d',p);document.getElementById('lvB').setAttribute('d',p);return true};
+const draw=()=>{const a=document.getElementById('lvA'+k);if(!a)return false;const t=H-y;let p=`M0 ${H}V${t.toFixed(1)}`;
+  for(let x=0;x<=W+8;x+=8)p+=`L${x} ${(t+Math.sin(x/38+ph)*amp+Math.sin(x/21-ph*1.4)*amp*.4).toFixed(1)}`;p+=`V${H}Z`;a.setAttribute('d',p);document.getElementById('lvB'+k).setAttribute('d',p);return true};
 const tick=()=>{raf=0;v=(v+(to-y)*.045)*.86;y+=v;amp=Math.min(9,Math.max(amp*.965,Math.abs(v)*1.5));ph+=.13;const end=Math.abs(to-y)<.2&&Math.abs(v)<.05&&amp<.35;if(end){y=to;amp=0}if(draw()&&!end)raf=requestAnimationFrame(tick)};
 const go=()=>{if(still.matches){y=to;amp=0;draw()}else if(!raf)raf=requestAnimationFrame(tick)};
 const texts=(f,o)=>`<g fill="${f}"><text x="18" y="30" font-family="Newsreader,Georgia,serif" font-size="18" font-weight="500">${o.over?'Today':'Left today'}</text><text x="${W-18}" y="30" text-anchor="end" font-size="14" font-weight="500">${o.day}</text><text x="16" y="${H-46}" font-family="Newsreader,Georgia,serif" font-size="64" font-weight="400" letter-spacing="-1.5"><tspan font-size="26" letter-spacing="-.3" dy="-20">${o.cur}</tspan><tspan dy="20" dx="3">${o.big}</tspan>${o.over?'<tspan font-size="34" letter-spacing="-.3" dx="9">over</tspan>':''}</text><text x="18" y="${H-18}" font-size="15" font-weight="500">${o.of}</text><text x="${W-18}" y="${H-18}" text-anchor="end" font-size="15" font-weight="600">${o.spent}</text></g>`;
-window.levelHtml=o=>{to=H*Math.max(0,Math.min(1,o.left));queueMicrotask(()=>{draw();go()});
-return `<div class="liq${o.over?' over':''}" id="liq" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}${o.spent?', '+o.spent:''}"><svg viewBox="0 0 ${W} ${H}" font-family="Hanken Grotesk,system-ui,sans-serif" aria-hidden="true"><defs><linearGradient id="lvG" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--level-2)"/><stop offset="1" style="stop-color:var(--level)"/></linearGradient><clipPath id="lvC"><path id="lvB"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--on-level)',o)}<path id="lvA" fill="url(#lvG)"/><g clip-path="url(#lvC)">${texts('var(--on-level)',o)}</g></svg></div>`};
-document.addEventListener('click',e=>{if(e.target.closest('#liq')){v+=to>24?-5:3;amp=7;go()}});
-}
+document.addEventListener('click',e=>{if(e.target.closest('#liq'+k)){v+=to>24?-5:3;amp=7;go()}});
+return o=>{if(o.fresh)y=v=0;to=H*Math.max(0,Math.min(1,o.left));queueMicrotask(()=>{draw();go()});
+return `<div class="liq${o.over?' over':''}" id="liq${k}" role="img" aria-label="${o.cur}${o.big} ${o.over?'over':'left'} today, ${o.of}${o.spent?', '+o.spent:''}"><svg viewBox="0 0 ${W} ${H}" font-family="Hanken Grotesk,system-ui,sans-serif" aria-hidden="true"><defs><linearGradient id="lvG${k}" x1="0" y1="${H}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--level-2)"/><stop offset="1" style="stop-color:var(--level)"/></linearGradient><clipPath id="lvC${k}"><path id="lvB${k}"/></clipPath></defs>${texts(o.over?'var(--bad)':'var(--on-level)',o)}<path id="lvA${k}" fill="url(#lvG${k})"/><g clip-path="url(#lvC${k})">${texts('var(--on-level)',o)}</g></svg></div>`}};
+window.levelHtml=lvMake('');
 /* ---------- category icons ----------
    Drawn for the built-in categories. Ones you add get an icon from their name where it's clear, else a tag. */
 const CAT_ICONS = {
@@ -3551,7 +3491,7 @@ function wrOpen(cls, html, label) {
   document.body.appendChild(el); document.body.classList.add('wr-on'); WR.el = el; el.focus({ preventScroll: true }); return el;
 }
 function wrClose(now) {
-  const el = WR.el; WR.el = null; if (!el) return; document.body.classList.remove('wr-on');
+  const el = WR.el; WR.el = null; if (!el) return; document.body.classList.remove('wr-on'); if (el.classList.contains('wr-welcome')) lsSet('snapledger:welcomed', '1');
   if (now || wrStill()) el.remove(); else { el.classList.add('out'); setTimeout(() => el.remove(), 260); }
   if (!now) render();
 }
@@ -3566,9 +3506,9 @@ function wrStory(id, label, pages, seen) {
   let at = 0; const el = wrOpen('wr-year wr-' + id + (pages.length > 1 ? '' : ' one'), `<div class="wr-segs" aria-hidden="true">${pages.map(() => '<i></i>').join('')}</div><div class="wr-pg" aria-live="polite"></div><div class="wr-nav"><button data-wr="prev" aria-label="Back"></button><button data-wr="next" aria-label="Next"></button></div>`, label);
   const pg = el.querySelector('.wr-pg');
   const go = (n, dir) => { if (n < 0 || n >= pages.length) return; at = n; const end = n === pages.length - 1; el.dataset.tone = pages[n][0]; el.classList.toggle('last', end); el.querySelectorAll('.wr-segs i').forEach((s, i) => s.classList.toggle('on', i <= n));
-    const d = document.createElement('div'); d.className = 'wr-in ' + (dir < 0 ? 'back' : 'fwd'); d.innerHTML = pages[n][1]; pg.replaceChildren(d); d.querySelectorAll('[data-n]').forEach(e => wrCount(e, +e.dataset.n, +e.dataset.ms || 1100, +e.dataset.from || 0)); if (pages[n][2]) pages[n][2](d); if (end) wrSaw(id, seen); };
+    const d = document.createElement('div'); d.className = 'wr-in ' + (dir < 0 ? 'back' : 'fwd'); d.innerHTML = pages[n][1]; pg.replaceChildren(d); d.querySelectorAll('[data-n]').forEach(e => wrCount(e, +e.dataset.n, +e.dataset.ms || 1100, +e.dataset.from || 0)); if (pages[n][2]) pages[n][2](d); if (end && seen) wrSaw(id, seen); };
   el._go = k => go(at + k, k); let sx = null, sy = 0;
-  el.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; }); el.addEventListener('pointerup', e => { if (sx === null) return; const dx = e.clientX - sx; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY - sy)) { el._sw = Date.now(); el._go(dx < 0 ? 1 : -1); } sx = null; });
+  el.addEventListener('pointerdown', e => { sx = e.target.matches('input') ? null : e.clientX; sy = e.clientY; }); el.addEventListener('pointerup', e => { if (sx === null) return; const dx = e.clientX - sx; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(e.clientY - sy)) { el._sw = Date.now(); el._go(dx < 0 ? 1 : -1); } sx = null; });
   go(0, 1);
 }
 const wrWd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], wrD3 = iso => wrWd[weekday(iso)].slice(0, 3);
@@ -3853,6 +3793,73 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (!WR.el) return; if (e.key === 'Escape') wrClose(); else if (e.key === 'ArrowRight') WR.el._go(1); else if (e.key === 'ArrowLeft') WR.el._go(-1); });
 
+/* ---------- the welcome ----------
+   What someone new sees first, and what you can show a friend from Settings. Each page has one idea to try:
+   spend from today's allowance, add payments from email, bring the month to its target, and see a week's wrap.
+   Every figure in it is made up, also when it's opened over your own ledger. */
+const WL = { day: 60, left: 17, goal: 2000, save: 1840, buys: [['food', 'Lunch', 9], ['transport', 'Taxi', 18], ['shopping', 'Shoes', 89]],
+  mail: [['DBS', 'You paid SGD 6.80 at TOAST BOX using your card ending 4821', 'food', 'Toast Box', 'Food', 'DBS ••4821', 6.8], ['Citi', 'SGD 14.20 was charged at GRAB RIDES on card ending 0937', 'transport', 'Grab', 'Transport', 'Citi ••0937', 14.2], ['PayLah!', 'You sent SGD 38.45 to FAIRPRICE FINEST', 'groceries', 'FairPrice', 'Groceries', 'PayLah!', 38.45]],
+  week: [38, 52, 31, 74, 45, 96, 61] };
+const wlLevel = lvMake('W'), wlIc = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT_ICONS[id]}</svg>`;
+const wlPage = (h, s, play, foot) => `<header class="wr-top"><p class="wr-k wl-br"><img src="icons/cards-180.png" alt="">Snap Ledger</p><h2>${h}</h2><p class="wr-say">${s}</p></header><div class="wl-play">${play}</div>${foot || '<div class="wr-two one"><button class="btn primary" data-wr="next">Next</button></div>'}`;
+const wlPanel = (sp, fresh) => { const d = WL.day - sp, over = d < -0.4; return wlLevel({ fresh, over, left: d / WL.day, cur: cur(), big: Math.abs(Math.round(d)).toLocaleString('en-SG'), day: 'Day 14 of 30', of: over ? `${wrM(sp)} spent of ${wrM(WL.day)} allowance` : `of ${wrM(WL.day)} allowance`, spent: over ? '' : sp > 0.4 ? `${wrM(sp)} spent` : 'Nothing spent yet' }); };
+// Tomorrow's allowance, by the same rule as Stats: spending above plan is shared over the days left, down to half a day's budget.
+function wlTomorrow(sp) {
+  const t = (WL.day * WL.left - sp) / (WL.left - 1), low = WL.day * ALLOW_FLOOR;
+  return !sp ? 'Tap one to buy it.' : t < low ? `Tomorrow drops to ${wrM(low)}, and the rest comes out of your savings.` : Math.round(t) < WL.day ? `Tomorrow drops to ${wrM(t)}, so the month stays on budget.` : `Tomorrow ${sp > WL.day ? 'still ' : ''}starts at ${wrM(WL.day)}${sp > WL.day ? '' : ' again'}.`;
+}
+function wlOpen() {
+  const own = !S.demo, max = 110, over = (v, i) => v > (i > 4 ? 80 : 60), lim = 460, under = lim - WL.week.reduce((a, b) => a + b, 0);
+  const pages = [
+    wlPage('Know what you can spend today.', 'Your monthly budget becomes one number a day. Go on, spend some.',
+      `<div class="sec wl-liq"></div><p class="wl-tm" aria-live="polite"></p><div class="wl-buys">${WL.buys.map(([ic, n, v]) => `<button data-wl="buy" data-v="${v}">${wlIc(ic)}<b>${n}</b><span class="num">${wrM(v)}</span></button>`).join('')}</div><button class="lnk wl-un" data-wl="unbuy" disabled>Undo</button>`),
+    wlPage('Payments log themselves.', 'Your bank already emails you about each payment. Snap Ledger turns those emails into entries.',
+      `<div class="sec wl-mail">${WL.mail.map(([bank, raw, ic, m, cat, acc, v], i) => `<div class="wl-m" style="--i:${i}"><p><b>${bank}</b> ${raw}</p><div><span class="crow-ic">${wlIc(ic)}</span><span class="wl-mt"><b>${m}</b><small>${cat} · ${acc}</small></span><b class="num">${money(v, 2)}</b><span class="wl-ck">${CHECK_SVG}</span></div></div>`).join('')}<button class="btn primary wide" data-wl="add">Add all 3</button></div><p class="wl-fine">It reads DBS, PayLah! and Citi alerts. For any other bank, use a screenshot.</p>`),
+    wlPage('See how the month ends before it does.', 'Drag to spend a little less each day, and watch your savings.',
+      `<div class="sec wl-sv"><p class="wr-fig"><span class="num" id="wl-g"></span></p><p class="wl-tm">saved by the end of the month</p><div class="track lg"><div class="fill" id="wl-f"></div></div><p class="wl-hit" id="wl-h" aria-live="polite"></p><div class="wi"><div class="wi-h"><label for="wl-r">If you spend <b class="num" id="wl-d"></b></label></div><input type="range" class="sl" id="wl-r" min="0" max="${WL.day * 2}" value="${WL.day}"></div></div>`),
+    wlPage('Every week, month and year gets a wrap.', 'What went well, what didn’t, and what it did to your savings.',
+      `<p class="wl-wk"><span>Your week</span><b class="num t-good">${wrM(under)} under</b></p><div class="wr-days">${WL.week.map((v, i) => `<div style="--i:${i}"><span class="col"><i class="al" style="bottom:${(i > 4 ? 80 : 60) / max * 100}%"></i><span class="st${over(v, i) ? ' ov' : ''}" style="height:${(v / max * 100).toFixed(1)}%">${over(v, i) ? `<b class="num">+${v - (i > 4 ? 80 : 60)}</b>` : ''}</span></span><small>${wrWd[(i + 1) % 7].slice(0, 3)}</small></div>`).join('')}</div>${wrRows([['Projected savings', `${wrMv('good', `Up ${wrM(under)} from last week`, true)}`, wrM(WL.goal + under)]])}`,
+      `<p class="wl-fine">Free, with no ads and no sign-up. It never asks for your bank login, and your spending stays on this phone.</p><div class="wr-two">${own ? '<button class="btn" data-wr="done">Done</button><button class="btn primary" data-wl="share">Share with a friend</button>' : '<button class="btn" data-wr="done">Look around</button><button class="btn primary" data-wl="start">Start my ledger</button>'}</div>`)
+  ];
+  const bought = []; let shown = 0, run = 0;
+  const spend = d => { const box = d.querySelector('.wl-liq'), to = bought.reduce((a, b) => a + b, 0), from = shown, t0 = performance.now(), me = ++run;
+    d.querySelector('.wl-tm').textContent = wlTomorrow(to); d.querySelector('.wl-un').disabled = !bought.length;
+    const step = t => { if (me !== run || !box.isConnected) return; const p = wrStill() ? 1 : Math.min(1, Math.max(0, (t - t0) / 520)); shown = from + (to - from) * wrEase(p); box.innerHTML = wlPanel(shown); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); };
+  wrStory('welcome', 'What Snap Ledger does', [
+    ['ink', pages[0], d => { bought.length = 0; shown = 0; run++; d.querySelector('.wl-liq').innerHTML = wlPanel(0, true); d.querySelector('.wl-tm').textContent = wlTomorrow(0); }],
+    ['ink', pages[1]], ['ink', pages[2], wlDrag], ['ink', pages[3]]]);
+  WR.el.addEventListener('click', e => {
+    const b = e.target.closest('[data-wl]'); if (!b) return; const d = b.closest('.wr-in');
+    switch (b.dataset.wl) {
+      case 'buy': if (bought.length < 40) bought.push(+b.dataset.v); spend(d); break;
+      case 'unbuy': bought.pop(); spend(d); break;
+      case 'add': b.closest('.wl-mail').classList.add('done'); b.disabled = true; b.innerHTML = `${CHECK_SVG}${money(WL.mail.reduce((n, x) => n + x[6], 0), 2)} logged in one tap`; break;
+      case 'share': wlShare(b); break;
+      case 'start': if (isIOS() && !isStandalone()) wlHome(); else { wrClose(); openSheet({ kind: 'level' }); } break;
+    }
+  });
+  WR.el.addEventListener('input', e => { if (e.target.id === 'wl-r') wlDrag(WR.el); });
+}
+// The month's end at another daily spend, like the slider under projected savings.
+function wlDrag(d) {
+  const q = s => d.querySelector(s), r = q('#wl-r'), g = WL.save + (WL.day - r.value) * (WL.left - 1), hit = g >= WL.goal, h = q('#wl-h');
+  r.style.setProperty('--p', r.value / r.max * 100 + '%'); q('#wl-d').textContent = `${wrM(+r.value)} a day`; q('#wl-g').textContent = wrM(g);
+  q('#wl-f').style.width = Math.min(100, g / WL.goal * 100) + '%'; q('#wl-f').className = 'fill ' + (hit ? 'good' : 'warn');
+  const say = g === WL.goal ? 'On target' : hit ? `${wrM(g - WL.goal)} above target` : `${wrM(WL.goal - g)} short of target`;
+  if (h.textContent !== say) { const was = h.classList.contains('t-good'); h.textContent = say; h.className = `wl-hit ${hit ? 't-good' : 't-warn'}${hit && !was ? ' pop' : hit && h.classList.contains('pop') ? ' pop' : ''}`; }
+}
+async function wlShare(b) {
+  const url = location.origin + location.pathname, say = t => { const was = b.textContent; b.textContent = t; setTimeout(() => { b.textContent = was; }, 2200); };
+  try { if (navigator.share) { await navigator.share({ title: 'Snap Ledger', text: 'Know what you can spend today.', url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); say('Link copied'); } catch (e) { say("Couldn't copy it"); }
+}
+// On an iPhone the Home Screen app keeps its own data, so a ledger should start there and not in Safari.
+function wlHome() {
+  const steps = ['Tap <b>Share</b> in Safari. If you don’t see it, tap <b>•••</b> first.', 'Choose <b>Add to Home Screen</b>.', 'Open Snap Ledger from the new icon and start there.'];
+  wrOpen('wr-welcome one', `<div class="wr-pg"><div class="wr-in">${wlPage('Put it on your Home Screen first.', 'It then opens like any other app, works offline and keeps its own data, separate from Safari.', `<ol class="sec wl-home">${steps.map((s, i) => `<li><span>${i + 1}</span><p>${s}</p>${i ? '' : SHARE_SVG}</li>`).join('')}</ol>`, '<div class="wr-two one"><button class="btn" data-wl="stay">Carry on in Safari</button></div>')}</div></div>`, 'Put Snap Ledger on your Home Screen');
+  WR.el.querySelector('[data-wl=stay]').addEventListener('click', () => { wrClose(); openSheet({ kind: 'level' }); });
+}
+
 /* ---------- undo for anything ----------
    After each tap or finished field, what's stored is compared with what it was. A difference becomes one
    step back, named after what changed, and undoing it saves the earlier version the same way any change is
@@ -4043,7 +4050,7 @@ async function boot() {
   await Store.init();
   undoCheck();
   try { const pre = new Image(); pre.src = OK_BUNNY; } catch (e) {}
-  if (S.demo && S.mode === 'device' && !lsGet('snapledger:welcomed')) openSheet({ kind: 'welcome', step: 0 });
+  if (S.demo && S.mode === 'device' && !lsGet('snapledger:welcomed')) wlOpen();
   renderBanner();
   window.addEventListener('pagehide', () => { S.leaving = true; });
   window.addEventListener('pageshow', () => { S.leaving = false; });
