@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.4.1';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -3801,7 +3801,7 @@ const WL = { day: 60, left: 17, goal: 2000, save: 1840, buys: [['food', 'Lunch',
   mail: [['DBS', 'You paid SGD 6.80 at TOAST BOX using your card ending 4821', 'food', 'Toast Box', 'Food', 'DBS ••4821', 6.8], ['Citi', 'SGD 14.20 was charged at GRAB RIDES on card ending 0937', 'transport', 'Grab', 'Transport', 'Citi ••0937', 14.2], ['PayLah!', 'You sent SGD 38.45 to FAIRPRICE FINEST', 'groceries', 'FairPrice', 'Groceries', 'PayLah!', 38.45]],
   week: [38, 52, 31, 74, 45, 96, 61] };
 const wlLevel = lvMake('W'), wlIc = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT_ICONS[id]}</svg>`;
-const wlPage = (h, s, play, foot) => `<header class="wr-top"><p class="wr-k wl-br"><img src="icons/cards-180.png" alt="">Snap Ledger</p><h2>${h}</h2><p class="wr-say">${s}</p></header><div class="wl-play">${play}</div>${foot || '<div class="wr-two one"><button class="btn primary" data-wr="next">Next</button></div>'}`;
+const wlPage = (h, s, play, foot) => `<header class="wr-top"><p class="wr-k wl-br"><img src="icons/logo-180.png" alt="">Snap Ledger</p><h2>${h}</h2><p class="wr-say">${s}</p></header><div class="wl-play">${play}</div>${foot || '<div class="wr-two one"><button class="btn primary" data-wr="next">Next</button></div>'}`;
 const wlPanel = (sp, fresh) => { const d = WL.day - sp, over = d < -0.4; return wlLevel({ fresh, over, left: d / WL.day, cur: cur(), big: Math.abs(Math.round(d)).toLocaleString('en-SG'), day: 'Day 14 of 30', of: over ? `${wrM(sp)} spent of ${wrM(WL.day)} allowance` : `of ${wrM(WL.day)} allowance`, spent: over ? '' : sp > 0.4 ? `${wrM(sp)} spent` : 'Nothing spent yet' }); };
 // Tomorrow's allowance, by the same rule as Stats: spending above plan is shared over the days left, down to half a day's budget.
 function wlTomorrow(sp) {

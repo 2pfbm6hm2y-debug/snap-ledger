@@ -1,8 +1,8 @@
 /* Snap Ledger service worker: makes the app open and scan offline. */
-const APP_CACHE = 'snapledger-app-2.4.0';
+const APP_CACHE = 'snapledger-app-2.4.1';
 const LIB_CACHE = 'snapledger-lib-1';
 const APP_FILES = ['./', './index.html', './app.js', './theme.css', './fonts/newsreader.woff2', './fonts/hanken-grotesk.woff2', './parse.js', './ocr-worker.js', './manifest.webmanifest',
-  './icons/cards-180.png', './icons/cards-192.png', './icons/cards-512.png', './img/bunny.webp', './email-inbox.gs'];
+  './icons/logo-180.png', './icons/logo-192.png', './icons/logo-512.png', './img/bunny.webp', './email-inbox.gs'];
 const LIB_FILES = ['./lib/pdf.min.js', './lib/pdf.worker.min.js', './lib/tesseract-core-simd-lstm.wasm.js',
   './lib/tesseract-core-lstm.wasm.js', './lib/eng.traineddata'];
 
