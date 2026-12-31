@@ -133,9 +133,18 @@ const tests = {
     await p.keys(['9', '+', '=']); assert.equal(await amt(), '9'); await p.keys(['del', '8', '4', '÷', '0']); assert(await eq.isHidden()); await p.keys(['del', '7']);
     assert.match(await p.text('#sheet [data-act=save-tx]'), /^Add S\$12\.00$/); await p.shot('quick-equals'); await p.keys(['=']); assert.equal(await amt(), '12');
   },
+  async 'a future entry that is already paid takes one row, keeps the keypad in view and saves the paid day'() {
+    for (const [w, h] of [[393, 852], [360, 640]]) {
+      const p = await open({ w, h }), pad = () => p.evaluate(() => document.querySelector('#q-pad').getBoundingClientRect().bottom - document.querySelector('#sheet .sheet-actions').getBoundingClientRect().top); await p.click('#fab'); assert(await p.isHidden('#f-paid-w'));
+      await p.fill('#f-m', 'Test Plan'); await p.keys(['9', '0']); await p.fill('#f-date', '2027-02-01'); assert(await p.isHidden('#f-paid-d')); assert.match(await p.text('#q-after'), /^Counts in\s+February$/);
+      await p.check('#f-paid'); await p.waitForTimeout(60); assert(await pad() <= 1, 'keypad hidden by ' + await pad()); assert.equal((await p.locator('#f-paid-w').boundingBox()).height, 46); assert.equal(await p.inputValue('#f-paid-d'), '2027-01-14'); assert.match(await p.text('#f-paid-w'), /^Already paid on$/); await p.shot('quick-paid-' + w);
+      assert.deepEqual(await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), m = r('#f-m'), a = r('#f-amt'), c = r('#q-cat'); return [a.top - m.bottom, c.top - a.bottom]; }), [8, 8]);
+      await p.click('[data-act=save-tx]'); const t = (await p.saved())['month:2027-02'].txns.find(x => x.m === 'Test Plan'); assert.equal(t.paid, '2027-01-14'); assert.equal(t.d, '2027-02-01');
+    }
+  },
   async 'adding is saved, and undo and redo are saved too'() {
     const p = await open(); await p.click('#fab'); await p.keys(['1', '2', '.', '5', '+', '2']);
-    assert.match(await p.text('#q-after'), /Leaves S\$\d+ for today|over today/);
+    assert(await p.isHidden('#q-after')); await p.click('#f-sum'); assert.match(await p.text('#q-after'), /Leaves S\$\d+\s+for today|over today/);
     await p.fill('#f-m', 'Test Bakery'); await p.click('#q-cat [data-id=food]'); await p.click('[data-act=save-tx]'); await p.waitForTimeout(50);
     assert.match(await p.text('#toast'), /Added Test Bakery/);
     let d = await p.saved(); assert.equal(d['month:2027-01'].txns.find(t => t.m === 'Test Bakery').amt, 14.5);

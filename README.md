@@ -95,8 +95,11 @@ a card's first balance, its figure is worked back from that balance and the entr
 Tap **+** and type the merchant, or pick one you use often. Tap Next on the keyboard to move to the amount, which has its
 own keypad with ÷ × − + for quick sums like `12.50+8.20`. Multiply and divide are done first, so `10+5×2` is 20. The total
 shows at the end of the box. Tap it to put it in the sum's place and carry on from there, so `10+5`, **= 15**, `×2` is 30. Then tap
-a category and a card. Your most used categories come first. A line under the amount shows what the entry leaves you for
+a category and a card. Your most used categories come first. Beside the amount you see what the entry leaves you for
 today. **Split it or get paid back** records someone else's share.
+
+For an entry dated after today, like next month's phone plan, tick **Already paid** and pick the day you paid. It then comes off
+your balance on that day, while budgets and Stats count it on the entry's own date.
 
 ## Paid for work or friends
 
