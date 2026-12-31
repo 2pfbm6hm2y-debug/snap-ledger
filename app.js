@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.3.5';
+const APP_VERSION = '2.3.6';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -860,7 +860,7 @@ function monthPlan(ym) {
     // steady through the day and equals the plan when you're on pace.
     perDay: daysLeft && dB > 0 ? dayLimit(today).limit : null,
     todayInfo: daysLeft && dB > 0 ? dayLimit(today) : null,
-    status: totalB && !future ? budgetStatus(spentB, totalB, frac, plan) : null,
+    status: totalB && !future ? budgetStatus(spentB, totalB, past ? 1 : 0, plan) : null,
     due: past ? [] : monthly.filter(c => v(c) <= 0.004),
     overBills: monthly.filter(c => v(c) > c.budget + 0.004),
     proj: isNow && totalB ? projectMonth(ym) : null,
@@ -946,11 +946,12 @@ function catState(c, P) {
   if (paced) return { k: 'good', icon: ICON.ok, label: 'On track', text: plan - v < 0.5 ? 'On plan' : `${money(plan - v)} under plan`, long: plan - v < 0.5 ? 'Right on today\'s plan' : `${money(plan - v)} under today's plan` };
   return { k: 'good', icon: ICON.ok, label: P.past ? 'Within budget' : 'On track', text: `${money(left)} ${P.past ? 'under' : 'left'}` };
 }
-// The gap between spending and today's plan, for the whole budget, also once it's all used up.
+// The gap between spending and today's plan, for the whole budget, also once it's all used up. It stays that way to
+// the end of the month's last day. Only a finished month is over or under budget.
 function gapText(P) {
   const x = P.status;
   if (!x) return P.spentB > P.totalB + 0.004 ? `<span class="t-bad">${money(P.spentB - P.totalB)} over budget</span>` : `${money(P.totalB - P.spentB)} left`;
-  if (x.k === 'bad') return `<span class="t-bad">${P.isNow && P.frac < 1 ? `${money(x.ahead)} over today's plan` : `${money(x.over)} over budget`}</span>`;
+  if (x.k === 'bad') return `<span class="t-bad">${P.isNow ? `${money(x.ahead)} over today's plan` : `${money(x.over)} over budget`}</span>`;
   if (x.k === 'warn') return `<span class="t-warn">${money(x.ahead)} over today's plan</span>`;
   return `<span class="t-good">${P.isNow ? `${money(x.under)} under today's plan` : `${money(P.totalB - P.spentB)} under budget`}</span>`;
 }
@@ -984,7 +985,7 @@ function heroSection(P) {
         return base + (lim < 0.5 ? ` There's no allowance left this month, after ${why}.` : I.floored ? ` Today's allowance is half ${A ? "today's budget" : 'that'}, the lowest it goes, to make up for ${why}.` : ` Today's allowance is lower to make up for ${why}.`) + keep;
       })()}</p>`)}
       ${cheerLine()}
-      <div class="hero-month"><div class="hero-top"><span class="hero-k">This month${wrWeekStamp()}</span>${pillOf(P.status)}</div>`;
+      <div class="hero-month"><div class="hero-top"><span class="hero-k">This month</span>${pillOf(P.status)}</div>`;
   } else {
     h += `<div class="hero-top"><span class="hero-k">${P.isNow ? `Day ${P.day} of ${P.days}` : esc(mName) + wrStamp(ym)}</span>${P.future && P.totalB ? '<span class="pill idle">Not started</span>' : pillOf(P.status)}</div>`;
   }
@@ -3499,8 +3500,8 @@ const wrX = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke=
 const wrEase = p => 1 - Math.pow(1 - p, 3);
 const wrMon = iso => addDays(iso, -((weekday(iso) + 6) % 7)), wrWeekOf = mon => Array.from({ length: 7 }, (_, i) => addDays(mon, i)), wrLastWeek = () => wrWeekOf(addDays(wrMon(todayISO()), -7));
 const wrDay = iso => fmtDate(iso).replace(/ \d{4}$/, '');
-function wrSeal(ym, hit, cls = '', text = monthShort(ym)) {
-  let d = ''; const n = 20;
+function wrSeal(ym, hit, cls = '') {
+  let d = ''; const n = 20, text = monthShort(ym);
   for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, b = (i + 1) / n * 2 * Math.PI, m = (a + b) / 2, P = (r, x) => `${(50 + Math.cos(x) * r).toFixed(1)} ${(50 + Math.sin(x) * r).toFixed(1)}`; d += `${i ? '' : 'M' + P(43, a)}Q${P(52, m)} ${P(43, b)}`; }
   return `<svg class="wr-seal ${hit ? 'hit' : 'miss'} ${cls}" viewBox="0 0 100 100" aria-hidden="true"><path d="${d}Z"/><circle cx="50" cy="50" r="35"/><text x="50" y="${text.length > 3 ? 58 : 59}" text-anchor="middle"${text.length > 3 ? ' class="lo"' : ''}>${esc(text)}</text></svg>`;
 }
@@ -3533,12 +3534,6 @@ function wrCard() {
 // with the one most of it was in, as its wrap does.
 const wrWeekHit = wk => wk.reduce((n, iso) => { const x = dayLimit(iso) || { limit: 0, spent: 0 }; return n + x.limit - x.spent; }, 0) > -0.5;
 const wrWeeks = ym => { const out = []; for (let m = wrMon(ym + '-04'); ymOf(addDays(m, 3)) === ym && addDays(m, 6) < todayISO(); m = addDays(m, 7)) { const wk = wrWeekOf(m); if (wrHasWeek(wk)) out.push(wk); } return out; };
-// Once last week's wrap has been seen, a stamp beside This month opens it again, solid when the week stayed within its
-// allowance. Every other week is under its month's days.
-function wrWeekStamp() {
-  const wk = wrLastWeek(); if (!((st().wraps || {}).week >= wk[0]) || !wrHasWeek(wk)) return '';
-  return `<button class="wr-re" data-wr="week" aria-label="See last week's wrap again, ${wrDay(wk[0])} to ${wrDay(wk[6])}">${wrSeal('', wrWeekHit(wk), '', 'Week')}</button>`;
-}
 function wrWeekRow(ym) {
   const l = wrWeeks(ym); if (!l.length) return '';
   return `<div class="wr-wks" role="group" aria-label="Week wraps"><span>Week wraps</span>${l.map(wk => { const ok = wrWeekHit(wk); return `<button data-wr="week" data-d="${wk[0]}" aria-label="${wrDay(wk[0])} to ${wrDay(wk[6])}, ${ok ? 'within' : 'over'} your allowance"><i class="${ok ? 'ok' : 'ov'}"></i>${+wk[0].slice(8)}–${+wk[6].slice(8)}</button>`; }).join('')}</div>`;
