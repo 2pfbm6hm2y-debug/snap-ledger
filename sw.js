@@ -1,5 +1,5 @@
 /* Snap Ledger service worker: makes the app open and scan offline. */
-const APP_CACHE = 'snapledger-app-2.4.3';
+const APP_CACHE = 'snapledger-app-2.4.4';
 const LIB_CACHE = 'snapledger-lib-1';
 const APP_FILES = ['./', './index.html', './app.js', './theme.css', './fonts/newsreader.woff2', './fonts/hanken-grotesk.woff2', './parse.js', './ocr-worker.js', './manifest.webmanifest',
   './icons/logo-180.png', './icons/logo-192.png', './icons/logo-512.png', './img/bunny.webp', './email-inbox.gs'];

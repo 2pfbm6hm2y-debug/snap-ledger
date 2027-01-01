@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.4.3';
+const APP_VERSION = '2.4.4';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -208,7 +208,7 @@ const accShort = id => (accById(id) || { name: 'No card' }).name;
 /* Special Spending is its own kind, next to Expense and Income: one-offs and trips that sit outside the
    monthly budget. Its entries are expenses (type 'exp') in a Special Spending category (type 'sp'), so
    balances, cards and what others owe you work the same. They count toward net savings only.
-   A category can have dates, for a trip: anything dated within them goes under it, except monthly bills. */
+   A category can have dates, for a trip. Choosing Special Spending for an entry dated within them picks the trip. */
 const SP_NAME = 'Special Spending';
 const isSpCat = c => !!c && c.type === 'sp';
 const isOutside = id => isSpCat(catById(id));
@@ -263,9 +263,6 @@ const allowAmt = (a, iso) => { const d = weekday(iso); return d === 0 || d === 6
 const allowMonth = (a, ym) => { let n = 0; for (let d = 1; d <= daysIn(ym); d++) n += allowAmt(a, ym + '-' + pad(d)); return round2(n); };
 const allowWeek = a => round2(a.from === 6 ? a.wd * 5 + a.we * 2 : a.wd * 4 + a.we * 3);
 const allowDays = a => a.from === 6 ? ['Monday to Friday', 'Saturday and Sunday'] : ['Monday to Thursday', 'Friday to Sunday'];
-// During a trip, spending goes under the trip by default. Monthly bills and the category with
-// weekday and weekend amounts stay where they are, so meals on a trip still use the daily allowance.
-const staysOffTrip = (id, iso) => { const a = allowOn(iso); return billOn(id, iso) || (!!a && a.cat === id); };
 // A category's budget for one day: its allowance, or an even share of the month.
 const dayShare = (c, iso) => { const a = allowOn(iso); return a && a.cat === c.id ? allowAmt(a, iso) : c.budget / daysIn(ymOf(iso)); };
 // A category's budget from one day of a month to another, both included.
@@ -636,16 +633,17 @@ function suggFor(q) {
 function suggHtml(list) {
   if (S.sheet) S.sheet.sugg = list;
   if (!list.length) return '';
-  return `<div class="chips sugg" role="group" aria-label="Merchants you use often">${list.map((x, i) => `<button type="button" class="chip" data-act="sugg" data-k="${i}" aria-label="${esc(x.name)}, ${esc(catName(x.cat))}, ${esc(accShort(x.acc))}">${esc(x.name)}</button>`).join('')}</div>`;
+  return `<div class="chips sugg" role="group" aria-label="Merchants you use often">${list.map((x, i) => `<button type="button" class="chip" data-act="sugg" data-k="${i}" aria-label="${esc(x.name)}, ${hasDates(catById(x.cat)) ? '' : esc(catName(x.cat)) + ', '}${esc(accShort(x.acc))}">${esc(x.name)}</button>`).join('')}</div>`;
 }
 function applySugg(x) {
   $('#f-m').value = x.name;
-  const kind = $('#f-kind'), xc = catById(x.cat), d = $('#f-date').value, trip = tripOn(d);
-  let k = x.type === 'inc' ? 'inc' : kind.value === 'ref' ? 'ref' : isSpCat(xc) ? 'sp' : 'exp', cat = x.cat;
-  // During a trip, the merchant's usual category gives way to the trip, except for monthly bills
-  // and the category with weekday and weekend amounts.
-  if (k === 'exp' && trip && !staysOffTrip(x.cat, d)) { k = 'sp'; cat = trip.id; S.sheet.tripAuto = true; }
-  S.sheet.suggCat = x.cat;
+  const kind = $('#f-kind'), cs = $('#f-cat'), xc = catById(x.cat), d = $('#f-date').value, sh = S.sheet;
+  // Special Spending you chose yourself stays, with its category. Otherwise the merchant's usual category
+  // fills in, also during a trip. One used only on trips counts as an expense like any other.
+  const own = kind.value === 'sp' && !sh.suggSp;
+  const k = x.type === 'inc' ? 'inc' : kind.value === 'ref' ? 'ref' : own || (isSpCat(xc) && !hasDates(xc)) ? 'sp' : 'exp';
+  const cat = k === 'sp' && own ? cs.value : catFits(k, x.cat) ? x.cat : catFits(k, cs.value) ? cs.value : firstCat(catTypeOf(k));
+  if (!(k === 'sp' && own)) { sh.suggSp = k === 'sp'; sh.spAuto = false; }
   kind.value = k; syncKind(k);
   $('#f-cat').innerHTML = catOptionsFor(k, cat, d);
   $('#f-acc').value = x.acc;
@@ -1604,7 +1602,7 @@ function spSection() {
   const now = list.filter(c => !hasDates(c)).concat(trips.filter(c => c.to >= cut)), past = trips.filter(c => c.to < cut);
   const row = c => `<button class="crow plain" data-act="sp-edit" data-id="${esc(c.id)}"><span class="crow-top"><span class="crow-name">${esc(c.name)}</span><span class="crow-st num">${money(spent[c.id] || 0, 0)}</span></span><span class="crow-amt">${hasDates(c) ? esc(tripRange(c)) : `Spent in ${thisY}`}</span>${CHEV}</button>`;
   return `<section class="sec"><div class="sec-h"><h2>${SP_NAME}${iBtn('spb')}</h2></div>
-    ${info('spb', `<p class="hero-note">Trips and one-offs like furniture. ${atLeast('plan') ? 'They count toward your balances and net savings, not your monthly budgets or savings target.' : "They don't count toward your monthly budgets."} Give a trip its dates and what you spend during them goes under it.</p><p class="hero-note">The budget covers the whole year. Leave next year empty to keep the same amount.</p>`)}
+    ${info('spb', `<p class="hero-note">Trips and one-offs like furniture. ${atLeast('plan') ? 'They count toward your balances and net savings, not your monthly budgets or savings target.' : "They don't count toward your monthly budgets."} Give a trip its dates and it's picked for you when you choose Special Spending during them.</p><p class="hero-note">The budget covers the whole year. Leave next year empty to keep the same amount.</p>`)}
     <div class="bgt-edit" style="margin:12px 0 6px">${spBudgetYears().map(y => `<label for="spb-${y}">Budget for ${y}</label>
       <input class="in num" id="spb-${y}" data-set="spBudget" data-y="${y}" inputmode="decimal" placeholder="${esc(spBudgetHint(y))}" value="${spBudgetOwn(y) === null ? '' : spBudgetOwn(y)}">`).join('')}</div>
     ${now.map(row).join('')}${past.length ? `<div class="crow-h">Past trips</div>${past.map(row).join('')}` : ''}
@@ -1618,7 +1616,7 @@ function spSheet(el, s) {
     <div class="row2"><label class="field"><span>From</span><input class="in" id="sc-from" type="date" value="${esc(c && c.from || '')}"></label>
     <label class="field"><span>To</span><input class="in" id="sc-to" type="date" value="${esc(c && c.to || '')}"></label></div>
     <button type="button" class="lnk sc-clear" id="sc-clear" data-act="sc-clear"${hasDates(c) ? '' : ' hidden'}>Remove dates</button>
-    <p class="muted" style="font-size:13px;margin-top:-4px">For a trip, add its dates. Payments dated within them go under it, except monthly bills. Leave the dates empty for one-offs.</p>
+    <p class="muted" style="font-size:13px;margin-top:-4px">For a trip, add its dates. It's picked for you when you choose Special Spending for a payment dated within them. Leave the dates empty for one-offs.</p>
     <div class="sheet-actions">${c ? `<button class="btn danger" data-act="del-cat" data-id="${esc(c.id)}">Remove</button>` : '<button class="btn" data-act="close-sheet">Cancel</button>'}<button class="btn primary" data-act="sc-save">Save</button></div>`;
 }
 // Safari on iPhone has no clear button for a date that's already filled in, so the sheet has its own.
@@ -1923,7 +1921,6 @@ function vRow(r, i) {
   if (!r.open) return vLine(r, i);
   const isX = r.kind === 'xfer', isB = r.kind === 'back';
   const tags = [];
-  if (r.trip && r.kind === 'sp' && r.cat === r.trip && catById(r.trip)) tags.push(`<span class="tag acc">During ${esc(catName(r.trip))}</span>`);
   if (isX) tags.push('<span class="tag acc">Transfer, not spending</span>');
   if (isB) tags.push('<span class="tag good">Payback, not income</span>');
   if (r.dup === 'ledger') tags.push('<span class="tag warn">Already in ledger?</span>');
@@ -2180,17 +2177,6 @@ async function readStatements() {
   I.phase = '';
   render();
 }
-// A spending line dated during a trip goes under the trip, except monthly bills and the category
-// with weekday and weekend amounts. A guess at an unknown
-// merchant doesn't count as either. Its own category is kept, so moving the date out of the trip puts it back.
-function tripDefault(r) {
-  if (r.picked) return r;
-  const trip = tripOn(r.d);
-  if (r.kind === 'exp' && trip && !(r.conf === 'low' ? billOn(r.cat, r.d) : staysOffTrip(r.cat, r.d))) Object.assign(r, { kind: 'sp', home: r.cat, cat: trip.id, trip: trip.id, conf: 'high' });
-  else if (r.trip && r.kind === 'sp' && r.cat === r.trip && trip && trip.id !== r.trip) Object.assign(r, { cat: trip.id, trip: trip.id });
-  else if (r.trip && r.kind === 'sp' && r.cat === r.trip && !trip) { Object.assign(r, { kind: 'exp', cat: catFits('exp', r.home) ? r.home : fallbackCat('exp') }); delete r.trip; }
-  return r;
-}
 function fallbackCat(type) { return type === 'inc' ? (catById('cashback') ? 'cashback' : firstCat('inc')) : (catById('other') ? 'other' : firstCat('exp')); }
 const dayDiff = (a, b) => Math.abs((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 864e5);
 function buildRows(results, notes) {
@@ -2215,11 +2201,11 @@ function buildRows(results, notes) {
     skipped.push(...left);
     res.transactions.forEach(t => {
       if (!(t.amount > 0)) return;
-      // A merchant remembered under Special Spending comes in as Special Spending.
+      // A merchant remembered under Special Spending comes in as Special Spending, but never under a trip.
       let kind = t.kind, cat = t.cat, conf = t.how === 'none' ? 'low' : 'high';
-      if (kind === 'exp' && isOutside(cat)) kind = 'sp';
+      if (kind === 'exp' && isOutside(cat) && !hasDates(catById(cat))) kind = 'sp';
       if (!catFits(kind, cat)) { cat = fallbackCat(kind === 'inc' ? 'inc' : 'exp'); conf = 'low'; }
-      rows.push(tripDefault({ g: gi, sel: true, d: t.date || today, dateGuess: !t.date || t.dateGuessed, dateCarried: !!t.dateCarried, m: t.merchant || 'Unnamed', raw: t.raw, amt: t.amount, kind, cat, acc, conf, learned: t.how === 'learned', fx: t.fx || '', dup: false }));
+      rows.push({ g: gi, sel: true, d: t.date || today, dateGuess: !t.date || t.dateGuessed, dateCarried: !!t.dateCarried, m: t.merchant || 'Unnamed', raw: t.raw, amt: t.amount, kind, cat, acc, conf, learned: conf === 'high' && t.how === 'learned', fx: t.fx || '', dup: false });
     });
   });
   I.rows = rows; I.groups = groups; I.skipped = skipped; I.notes = notes.join(' '); I.status = 'review';
@@ -2265,7 +2251,7 @@ function addBlankRow() {
   const I = S.imp, last = I.rows[I.rows.length - 1];
   if (!I.groups || !I.groups.length) I.groups = [{ label: 'Added by hand', thumb: '', acc: I.accountId, why: '', auto: false, signals: null, skipped: [] }];
   const g = last ? last.g : I.groups.length - 1;
-  I.rows.push(tripDefault({ g, sel: true, d: last ? last.d : todayISO(), dateGuess: false, m: '', raw: '', amt: NaN, kind: 'exp', cat: fallbackCat('exp'), acc: I.groups[g].acc, conf: 'high', learned: false, fx: '', dup: false, open: true, look: false }));
+  I.rows.push({ g, sel: true, d: last ? last.d : todayISO(), dateGuess: false, m: '', raw: '', amt: NaN, kind: 'exp', cat: fallbackCat('exp'), acc: I.groups[g].acc, conf: 'high', learned: false, fx: '', dup: false, open: true, look: false });
   render();
   const inputs = document.querySelectorAll('.rv [data-f="m"]');
   if (inputs.length) inputs[inputs.length - 1].focus();
@@ -2547,10 +2533,8 @@ function renderSheet() {
     }
     let k = t ? kindOf(t) : (s.kind0 || 'exp');
     const defDate = t ? t.d : (S.month === ymOf(todayISO()) ? todayISO() : S.month + '-01');
-    // A new entry dated during a trip goes under the trip, unless you're looking at one category.
     let defCat = t && t.cat ? t.cat : S.filterCat || '';
     if (!t && k === 'exp' && isOutside(defCat)) k = 'sp';
-    else if (!t && k === 'exp' && !defCat && tripOn(defDate)) { k = 'sp'; defCat = tripOn(defDate).id; s.tripAuto = true; }
     if (!catFits(k, defCat)) defCat = k === 'sp' ? firstSp(defDate) : firstCat(catTypeOf(k));
     const isX = k === 'xfer', isB = k === 'back';
     const defAcc = t ? t.acc : (S.filterAcc || ((k === 'inc' || k === 'back') && (accts().find(a => a.kind === 'debit') || {}).id) || (accts()[0] || {}).id);
@@ -3120,7 +3104,8 @@ function syncKind(kind) {
   if (bk) return;
   if (x) { const to = $('#f-to'), from = $('#f-acc'); if (to.value === from.value) { const g = suggestTo(from.value); if (g) to.value = g; } return; }
   const cs = $('#f-cat'), d = $('#f-date').value;
-  const keep = catFits(kind, cs.value) ? cs.value : kind === 'sp' ? firstSp(d) : firstCat(catTypeOf(kind));
+  const fits = catFits(kind, cs.value), keep = fits ? cs.value : kind === 'sp' ? firstSp(d) : firstCat(catTypeOf(kind));
+  if (!fits) S.sheet.spAuto = kind === 'sp';
   cs.innerHTML = catOptionsFor(kind, keep, d);
 }
 function onField(e, isChange) {
@@ -3141,14 +3126,13 @@ function onField(e, isChange) {
   if (el.id === 'f-date' && S.sheet && S.sheet.kind === 'txn' && $('#f-kind')) {
     if ($('#f-paid-w')) $('#f-paid-w').hidden = !(el.value > todayISO());
     if (!isChange) return;
-    const kind = $('#f-kind'), cs = $('#f-cat'), trip = tripOn(el.value), sh = S.sheet;
-    // A new entry follows the trip its date falls in, until you pick the type or category yourself.
-    if (!sh.id && !sh.kindTouched && kind.value === 'exp' && trip && !(sh.suggCat === cs.value ? staysOffTrip(cs.value, el.value) : billOn(cs.value, el.value))) { kind.value = 'sp'; sh.tripAuto = true; syncKind('sp'); cs.innerHTML = catOptionsFor('sp', trip.id, el.value); }
-    else if (!sh.id && !sh.kindTouched && kind.value === 'sp' && sh.tripAuto && !trip) { kind.value = 'exp'; sh.tripAuto = false; cs.innerHTML = catOptionsFor('exp', firstCat('exp'), el.value); syncKind('exp'); }
-    else if (kind.value === 'sp' || kind.value === 'ref') cs.innerHTML = catOptionsFor(kind.value, !sh.id && !sh.kindTouched && sh.tripAuto && trip ? trip.id : cs.value, el.value);
+    const kind = $('#f-kind').value, cs = $('#f-cat'), trip = tripOn(el.value);
+    // Special Spending follows the trip its date falls in, until you pick the category yourself.
+    if (kind === 'sp' || kind === 'ref') cs.innerHTML = catOptionsFor(kind, kind === 'sp' && S.sheet.spAuto && trip ? trip.id : cs.value, el.value);
     return;
   }
-  if ((el.id === 'f-kind' || el.id === 'f-cat') && isChange && S.sheet) S.sheet.kindTouched = true;
+  if (el.id === 'f-kind' && isChange && S.sheet) S.sheet.suggSp = false;
+  if (el.id === 'f-cat' && isChange && S.sheet) S.sheet.spAuto = S.sheet.suggSp = false;
   if (el.id === 'f-paid') { $('#f-paid-d-w').hidden = !el.checked; return; }
   if (el.id === 'f-acc' && isChange && $('#f-kind') && $('#f-kind').value === 'xfer') {
     const to = $('#f-to'); if (to && to.value === el.value) { const g = suggestTo(el.value); if (g) to.value = g; }
@@ -3203,7 +3187,7 @@ function onField(e, isChange) {
     S.imp.rows.forEach(r => {
       if (!r.sel) return;
       if (el.id === 'bulk-acc') { r.acc = v; n++; }
-      else if (r.kind !== 'inc' && r.kind !== 'xfer' && r.kind !== 'back') { if (r.kind !== 'ref') r.kind = isOutside(v) ? 'sp' : 'exp'; r.cat = v; r.conf = 'high'; r.learned = false; r.picked = true; delete r.trip; n++; }
+      else if (r.kind !== 'inc' && r.kind !== 'xfer' && r.kind !== 'back') { if (r.kind !== 'ref') r.kind = isOutside(v) ? 'sp' : 'exp'; r.cat = v; r.conf = 'high'; r.learned = false; r.picked = true; r.spAuto = false; n++; }
     });
     $('#rv-list').innerHTML = vGroups(); el.value = '';
     toast(`Updated ${n} ticked line${n === 1 ? '' : 's'}.`);
@@ -3223,16 +3207,16 @@ function onField(e, isChange) {
       const other = r.dir === 'in' ? suggestFrom(r.acc) : suggestTo(r.acc, r.raw || '', 'payment');
       r.from = r.dir === 'in' ? other : r.acc; r.to = r.dir === 'in' ? r.acc : other;
     }
-    delete r.trip; r.picked = true;
-    if (!catFits(r.kind, r.cat)) r.cat = r.kind === 'inc' ? fallbackCat('inc') : r.kind === 'sp' ? firstSp(r.d) : fallbackCat('exp');
+    r.picked = true;
+    if (!catFits(r.kind, r.cat)) r.spAuto = r.kind === 'sp', r.cat = r.kind === 'inc' ? fallbackCat('inc') : r.kind === 'sp' ? firstSp(r.d) : fallbackCat('exp');
     row.outerHTML = vRow(r, +row.dataset.i);
   }
-  else if (f === 'cat') { r.cat = el.value; r.conf = 'high'; r.picked = true; el.classList.remove('unsure'); if (isChange && !r.open) row.outerHTML = vRow(r, +row.dataset.i); }
+  else if (f === 'cat') { r.cat = el.value; r.conf = 'high'; r.picked = true; r.spAuto = false; el.classList.remove('unsure'); if (isChange && !r.open) row.outerHTML = vRow(r, +row.dataset.i); }
   else if (f === 'd') {
     r.d = el.value;
-    // A new date can move a line into or out of a trip, unless you picked its type or category.
-    const was = r.kind + '|' + r.cat;
-    if (isChange && /^\d{4}-\d{2}-\d{2}$/.test(r.d)) { tripDefault(r); if (r.kind + '|' + r.cat !== was) { row.outerHTML = vRow(r, +row.dataset.i); const foot = $('#rv-foot'); if (foot) foot.innerHTML = vFoot(); return; } }
+    // Special Spending follows the trip its date falls in, until you pick the category yourself.
+    const trip = isChange && r.kind === 'sp' && r.spAuto && tripOn(r.d);
+    if (trip && trip.id !== r.cat) { r.cat = trip.id; row.outerHTML = vRow(r, +row.dataset.i); const foot = $('#rv-foot'); if (foot) foot.innerHTML = vFoot(); return; }
   }
   else if (f === 'from' || f === 'to') { r[f] = el.value; el.classList.toggle('unsure', !el.value); }
   else if (f === 'by') { r.by = el.value; }
@@ -3386,7 +3370,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id;
   switch (b.dataset.act) {
     case 'q-key': quickKey(b.dataset.k); break;
-    case 'q-cat': $('#f-cat').value = id; S.sheet.kindTouched = true; break;
+    case 'q-cat': $('#f-cat').value = id; S.sheet.spAuto = S.sheet.suggSp = false; break;
     case 'q-acc': $('#f-acc').value = id; break;
     case 'q-swap': { const p = $('#f-acc'), q = $('#f-to'), was = p.value; p.value = q.value; q.value = was; break; }
     case 'q-all': S.sheet.allCats = true; break;
