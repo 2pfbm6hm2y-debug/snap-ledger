@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.4.5';
+const APP_VERSION = '2.5.0';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -226,7 +226,20 @@ const planAt = from => plans().find(p => p.from === from) || null;
 const catRaw = (c, p) => p ? Object.assign({}, c, { budget: p.budgets[c.id] || null, freq: p.monthly.includes(c.id) ? 'monthly' : undefined }) : c;
 // With weekday and weekend amounts, their category's budget is worked out from the calendar for the month asked for.
 const catIn = (c, p, ym) => { const a = allowIn(p); return a && a.cat === c.id ? Object.assign({}, c, { budget: allowMonth(a, ym || planMonth(p)), freq: undefined }) : catRaw(c, p); };
-const budgetCats = (ym = thisYm()) => { const p = planOn(ym); return cats().filter(c => c.type === 'exp').map(c => catIn(c, p, ym)).filter(c => c.budget > 0); };
+// Budgets before any days are taken off.
+const budgetFull = (ym = thisYm()) => { const p = planOn(ym); return cats().filter(c => c.type === 'exp').map(c => catIn(c, p, ym)).filter(c => c.budget > 0); };
+/* Days off budget, like days overseas, are in settings.off as a sorted list of dates. A day off takes its own
+   share out of that month's daily budgets, and the other days keep theirs. Monthly bills stay as they are.
+   full keeps the amount without days off. What's spent on a day off still counts toward the month. */
+const offDays = () => (st() && st().off) || [];
+const isOff = iso => offDays().includes(iso);
+const offIn = ym => offDays().filter(d => ymOf(d) === ym).length;
+const budgetCats = (ym = thisYm()) => {
+  const l = budgetFull(ym), off = offIn(ym); if (!off) return l;
+  return l.map(c => { if (isMonthly(c)) return c; const x = Object.assign({}, c, { full: c.budget }); x.budget = shareFrom(x, ym, 1, daysIn(ym)); return x; }).filter(c => c.budget > 0);
+};
+// Days with a budget from one day of a month to another, both included.
+const onDays = (ym, d1, d2) => { let n = 0; for (let d = d1; d <= d2; d++) if (!isOff(ym + '-' + pad(d))) n++; return n; };
 const incomeIn = p => { const v = p ? p.income : st().expIncome; return v > 0 ? v : 0; };
 const incomeOn = ym => incomeIn(planOn(ym));
 const billOn = (id, iso) => { const c = catById(id); return !!c && isMonthly(catIn(c, planOn(ymOf(iso)))); };
@@ -251,8 +264,8 @@ const allowAmt = (a, iso) => { const d = weekday(iso); return d === 0 || d === 6
 const allowMonth = (a, ym) => { let n = 0; for (let d = 1; d <= daysIn(ym); d++) n += allowAmt(a, ym + '-' + pad(d)); return round2(n); };
 const allowWeek = a => round2(a.from === 6 ? a.wd * 5 + a.we * 2 : a.wd * 4 + a.we * 3);
 const allowDays = a => a.from === 6 ? ['Monday to Friday', 'Saturday and Sunday'] : ['Monday to Thursday', 'Friday to Sunday'];
-// A category's budget for one day: its allowance, or an even share of the month.
-const dayShare = (c, iso) => { const a = allowOn(iso); return a && a.cat === c.id ? allowAmt(a, iso) : c.budget / daysIn(ymOf(iso)); };
+// A category's budget for one day: its allowance, or an even share of the month. A day off has none.
+const dayShare = (c, iso) => { if (isOff(iso)) return 0; const a = allowOn(iso); return a && a.cat === c.id ? allowAmt(a, iso) : (c.full || c.budget) / daysIn(ymOf(iso)); };
 // A category's budget from one day of a month to another, both included.
 const shareFrom = (c, ym, d1, d2) => { let n = 0; for (let d = d1; d <= d2; d++) n += dayShare(c, ym + '-' + pad(d)); return round2(n); };
 // Taxi and ride-hailing trips, told apart by name. Food delivery from the same apps isn't one.
@@ -840,7 +853,7 @@ function monthPlan(ym) {
   const todaySp = isNow ? spentOn(ym, today, new Set(daily.map(c => c.id))) : 0;
   const unb = Object.keys(sp).filter(id => Math.abs(sp[id]) > 0.004 && !isOutside(id) && !withB.some(c => c.id === id)).sort((a, b) => sp[b] - sp[a]);
   return {
-    ym, isNow, past, future, days, day, frac, daysLeft, sp, withB, daily, monthly,
+    ym, isNow, past, future, days, day, frac, daysLeft, onLeft: isNow ? onDays(ym, day, days) : 0, off: isNow && isOff(today), sp, withB, daily, monthly,
     dB, totalB, spentB, plan, mOver, todaySp, paceTo, allow: allowIn(planOn(ym)),
     // A day's share counts today in full, so it's worked out from spending before today: it holds
     // steady through the day and equals the plan when you're on pace.
@@ -875,11 +888,11 @@ function dayLimit(iso, fresh) {
   });
   const mOver = monthly.reduce((n, c) => n + Math.max(0, (mSp[c.id] || 0) - c.budget), 0), days = daysIn(ym);
   const span = (a, z) => daily.reduce((n, c) => n + shareFrom(c, ym, a, z), 0), base = daily.reduce((n, c) => n + dayShare(c, iso), 0);
-  const part = Math.max(0, dB - before - mOver) / span(d, days), k = Math.min(1, Math.max(ALLOW_FLOOR, part));
-  return { limit: base * k, k, floored: part < ALLOW_FLOOR - 0.0001, daily: base, dB, days, mOver, ahead: before > span(1, d - 1) + 0.5, overBills: monthly.filter(c => (mSp[c.id] || 0) > c.budget + 0.004), spent: round2(on) };
+  const rest = span(d, days), part = rest > 0 ? Math.max(0, dB - before - mOver) / rest : 1, k = Math.min(1, Math.max(ALLOW_FLOOR, part));
+  return { off: isOff(iso), limit: base * k, k, floored: part < ALLOW_FLOOR - 0.0001, daily: base, dB, days, mOver, ahead: before > span(1, d - 1) + 0.5, overBills: monthly.filter(c => (mSp[c.id] || 0) > c.budget + 0.004), spent: round2(on) };
 }
 // Looking back from yesterday: days in a row that daily spending stayed within that day's allowance,
-// and how many of the last seven did. Only days since the ledger's first entry count. The day-by-day
+// and how many of the last seven did. Days off budget are skipped. Only days since the ledger's first entry count. The day-by-day
 // calendar measures days against the fixed daily budget instead, on purpose.
 function dailyStreak() {
   const first = allTx().reduce((m, t) => t.type === 'exp' && (!m || t.d < m) ? t.d : m, '');
@@ -890,6 +903,7 @@ function dailyStreak() {
     const dt = new Date(base); dt.setDate(dt.getDate() - i);
     const iso = isoOf(dt);
     if (iso < first) break;
+    if (isOff(iso)) continue;
     const x = dayLimit(iso);
     if (!x) break;
     const ok = x.spent <= x.limit + 0.5;
@@ -905,7 +919,7 @@ function cheerLine() {
   if (!k) return '';
   let head = '', sub = '';
   if (k.streak >= 2) { head = `${k.streak} days in a row`; sub = ' within your allowance'; }
-  else if (k.streak === 1) { head = 'Good day yesterday'; sub = `You spent ${money(k.yesterday.spent)} of your ${money(k.yesterday.limit)} allowance.`; }
+  else if (k.streak === 1 && k.yesterday) { head = 'Good day yesterday'; sub = `You spent ${money(k.yesterday.spent)} of your ${money(k.yesterday.limit)} allowance.`; }
   else if (k.weekDays >= 4 && k.week >= Math.ceil(k.weekDays / 2)) { head = `${k.week} of the last ${k.weekDays} days`; sub = ' within your allowance'; }
   if (!head) return '';
   return `<div class="cheer"><span class="cheer-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.4 5.5 6 .6-4.5 4 1.3 5.9L12 16.1l-5.2 3.1 1.3-5.9-4.5-4 6-.6z"/></svg></span><span class="cheer-tx"><b>${head}</b> <span>${sub}</span></span></div>`;
@@ -914,7 +928,7 @@ function spentOn(ym, iso, ids) {
   return round2(monthTx(ym).reduce((n, t) => n + (t.type === 'exp' && t.d === iso && ids.has(t.cat) ? spendAmt(t) : 0), 0));
 }
 // "For the next 19 days, today included." and the plan it compares with.
-const daysPhrase = P => P.daysLeft === 1 ? `for today, the last day of ${esc(monthName(P.ym))}` : `for the next ${P.daysLeft} days, today included`;
+const daysPhrase = P => P.onLeft < P.daysLeft ? `on the ${P.onLeft} budget day${P.onLeft === 1 ? '' : 's'} left, today included` : P.daysLeft === 1 ? `for today, the last day of ${esc(monthName(P.ym))}` : `for the next ${P.daysLeft} days, today included`;
 const listNames = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 // An expense someone owes you part of: your share leads, with the full charge dimmed under it, so a
 // day's amounts add up to its total. Owed in full, none of it is your spending, so it's dimmed like a
@@ -954,7 +968,12 @@ function otherDays(I, a, names) {
 function heroSection(P) {
   const ym = P.ym, mName = monthName(ym), today = P.isNow && P.perDay !== null;
   let h = `<section class="sec hero">`;
-  if (today) {
+  if (today && P.off) {
+    h += `<div class="hero-top"><span class="hero-k">Day ${P.day} of ${P.days}</span></div><div class="hero-big off-big">Day off budget</div>
+      <p class="hero-sub">${P.todaySp > 0.004 ? `<span class="num">${money(P.todaySp)}</span> of everyday spending today counts toward the rest of ${esc(mName)}.` : 'No everyday spending today.'}</p>
+      ${cheerLine()}
+      <div class="hero-month"><div class="hero-top"><span class="hero-k">This month</span>${pillOf(P.status)}</div>`;
+  } else if (today) {
     // Today: what daily categories can spend, what they've spent so far, and a cheer for recent days.
     const lim = P.perDay, sp = P.todaySp, over = sp > lim + 0.004;
     const pct = lim > 0.004 ? Math.min(100, sp / lim * 100) : sp > 0.004 ? 100 : 0;
@@ -979,7 +998,7 @@ function heroSection(P) {
   if (!P.totalB) {
     const total = Object.keys(P.sp).reduce((n, id) => n + (isOutside(id) ? 0 : P.sp[id]), 0);
     h += `<div class="hero-big"><span class="num">${money(total)}</span><small>spent</small></div>
-      ${atLeast('budget') ? `<p class="hero-sub">Set monthly budgets to see whether you're on track and how much you can spend a day.</p>
+      ${budgetFull(ym).length ? `<p class="hero-sub">Every day in ${esc(mName)} is off budget.</p>` : atLeast('budget') ? `<p class="hero-sub">Set monthly budgets to see whether you're on track and how much you can spend a day.</p>
       <button class="btn small" data-act="tab" data-tab="budget" style="margin-top:12px">Set budgets</button>`
       : `<p class="hero-sub">Want to know how much you can spend each day? Add a budget whenever you're ready.</p>
       <button class="btn small" data-act="setup-level" style="margin-top:12px">Try a budget</button>`}`;
@@ -1082,18 +1101,19 @@ function statSheetHtml(id) {
   if (all && P.totalB) {
     pill = P.future ? '<span class="pill idle">Not started</span>' : pillOf(P.status);
     of = `of <span class="sm-num">${money(P.totalB)}</span>`; line = gapText(P);
-    if (P.perDay !== null) per = P.allow ? `<span class="num">${money(P.perDay)}</span> for today.` : P.perDay < 0.5 ? 'Nothing left for daily spending.' : `<span class="num">${money(P.perDay)}</span> a day ${daysPhrase(P)}.`;
+    if (P.off) per = 'Today is off budget.'; else if (P.perDay !== null) per = P.allow ? `<span class="num">${money(P.perDay)}</span> for today.` : P.perDay < 0.5 ? 'Nothing left for daily spending.' : `<span class="num">${money(P.perDay)}</span> a day ${daysPhrase(P)}.`;
   } else if (all) {
     of = 'spent'; line = 'No budgets set';
   } else if (budgeted) {
     const x = catState(c, P);
     pill = pillOf(x);
     of = `of <span class="sm-num">${money(c.budget)}</span>`; line = `<span class="${tone(x.k)}">${esc(x.long || x.text)}</span>`;
-    if (P.isNow && P.allow && P.allow.cat === id) {
+    if (P.off && !mon) per = 'Today is off budget.';
+    else if (P.isNow && P.allow && P.allow.cat === id) {
       const t = todayISO(), before = v - spentOn(ym, t, new Set([id]));
       per = `<span class="num">${money(dayShare(c, t) * Math.min(1, Math.max(0, c.budget - before) / shareFrom(c, ym, P.day, P.days)))}</span> for today.`;
     } else if (!mon && P.isNow) {
-      const before = v - spentOn(ym, todayISO(), new Set([id])), left = Math.min(c.budget / P.days, Math.max(0, c.budget - before) / P.daysLeft);
+      const before = v - spentOn(ym, todayISO(), new Set([id])), left = Math.min((c.full || c.budget) / P.days, Math.max(0, c.budget - before) / P.onLeft);
       per = left < 0.5 ? `Nothing left ${P.daysLeft === 1 ? 'for today' : 'for the rest of the month'}.` : `<span class="num">${money(left)}</span> a day ${daysPhrase(P)}.`;
     } else if (mon) per = 'Paid monthly, so it has no daily budget.';
   } else {
@@ -1131,7 +1151,7 @@ function calendar(ym, inSel, budgetFor, cid) {
   const upto = ym < nowYm ? days : ym > nowYm ? 0 : new Date().getDate();
   const byDay = new Array(days + 1).fill(0);
   monthTx(ym).forEach(t => { if (t.type === 'exp' && inSel(t.cat)) byDay[+t.d.slice(8, 10)] += spendAmt(t); });
-  const paced = !!budgetFor, first = paced ? budgetFor(ym + '-01') : 0;
+  const paced = !!budgetFor, offAt = iso => paced && isOff(iso), day1 = Array.from({ length: days }, (_, i) => ym + '-' + pad(i + 1)).find(iso => !offAt(iso)), first = paced && day1 ? budgetFor(day1) : 0, on = paced ? onDays(ym, 1, upto) : upto;
   let same = true;
   let overDays = 0;
   const lead = (new Date(ym + '-01T00:00:00').getDay() + 6) % 7;
@@ -1139,17 +1159,18 @@ function calendar(ym, inSel, budgetFor, cid) {
   let cells = '';
   for (let k = 0; k < lead; k++) cells += '<span class="cal-d blank"></span>';
   for (let d = 1; d <= days; d++) {
-    const x = round2(byDay[d]), iso = ym + '-' + pad(d), fut = d > upto, allow = paced ? budgetFor(iso) : 0, over = paced && !fut && x > allow + 0.004;
+    const x = round2(byDay[d]), iso = ym + '-' + pad(d), fut = d > upto, off = offAt(iso), allow = paced ? budgetFor(iso) : 0, over = paced && !off && !fut && x > allow + 0.004;
     if (over) overDays++;
-    if (Math.abs(allow - first) > 0.004) same = false;
+    if (!off && Math.abs(allow - first) > 0.004) same = false;
     const ratio = paced ? x / allow : 0;
     const heat = ratio <= 1.25 ? 'h1' : ratio <= 1.75 ? 'h2' : ratio <= 2.5 ? 'h3' : 'h4';
-    const cls = over ? 'over ' + heat : fut ? 'fut' : x > 0.004 ? 'in' : 'zero';
-    const label = `${dayLabel(iso)}: ${x > 0.004 ? money(x) : 'no spending'}${over ? ', ' + money(x - allow) + ' above the daily budget' : ''}`;
-    cells += `<button class="cal-d ${cls}${fut && x > 0.004 ? ' ahead' : ''}" data-act="drill-day" data-id="${esc(cid)}" data-d="${iso}" aria-label="${esc(label)}"${fut && x <= 0.004 ? ' disabled' : ''}>${paced && !fut && !over ? `<i class="cal-l" style="height:${Math.max(0, (1 - ratio) * 100).toFixed(0)}%"></i>` : ''}<span class="cal-n">${d}</span><span class="cal-v">${x > 0.004 ? short(x) : ''}</span></button>`;
+    const cls = off ? 'off' + (fut ? ' fut' : '') : over ? 'over ' + heat : fut ? 'fut' : x > 0.004 ? 'in' : 'zero';
+    const label = `${dayLabel(iso)}: ${x > 0.004 ? money(x) : 'no spending'}${over ? ', ' + money(x - allow) + ' above the daily budget' : ''}${off ? ', off budget' : ''}`;
+    cells += `<button class="cal-d ${cls}${fut && x > 0.004 ? ' ahead' : ''}" data-act="drill-day" data-id="${esc(cid)}" data-d="${iso}" aria-label="${esc(label)}"${fut && x <= 0.004 ? ' disabled' : ''}>${paced && !off && !fut && !over ? `<i class="cal-l" style="height:${Math.max(0, (1 - ratio) * 100).toFixed(0)}%"></i>` : ''}<span class="cal-n">${d}</span><span class="cal-v">${x > 0.004 ? short(x) : ''}</span></button>`;
   }
   const note = !upto ? `${esc(monthName(ym))} hasn't started.`
-    : paced ? (overDays ? `Above ${same ? `the daily budget of <span class="num">${money(first)}</span>` : "that day's budget"} on <b>${overDays} of ${upto}</b> day${upto === 1 ? '' : 's'}. Darker days went further above it.` : `Within ${same ? `the daily budget of <span class="num">${money(first)}</span>` : "that day's budget"} every day${ym === nowYm ? ' so far' : ''}.`)
+    : paced && !on ? 'Every day so far is off budget.'
+    : paced ? (overDays ? `Above ${same ? `the daily budget of <span class="num">${money(first)}</span>` : "that day's budget"} on <b>${overDays} of ${on}</b> ${on < upto ? 'budget ' : ''}day${on === 1 ? '' : 's'}. Darker days went further above it.` : `Within ${same ? `the daily budget of <span class="num">${money(first)}</span>` : "that day's budget"} every ${on < upto ? 'budget ' : ''}day${ym === nowYm ? ' so far' : ''}.`)
     : 'Tap a day to see what was spent.';
   return `<div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="cal-w">${w}</span>`).join('')}${cells}</div><p class="st-note">${note}</p>`;
 }
@@ -1206,7 +1227,7 @@ function projectMonth(ym) {
     b.forEach(c => { if (isMonthly(c)) spend += Math.max(c.budget, sp[c.id] || 0); });
     // keepGain: how much more you'd save by keeping to the allowance every day left, rather than the daily budget.
     const keepGain = Math.max(0, proj - (beforeT + Math.max(onT, limit) + Math.max(laterT, I.k * daily.reduce((m, c) => m + shareFrom(c, ym, dNow + 1, days), 0))));
-    paced = { varies: !!A, daily0: daily.reduce((n, c) => n + c.budget, 0) / days, above, overBills: b.filter(c => isMonthly(c) && (sp[c.id] || 0) > c.budget + 0.004), limit, keepGain };
+    paced = { varies: !!A, daily0: daily.reduce((n, c) => n + c.budget, 0) / onDays(ym, 1, days), above, overBills: b.filter(c => isMonthly(c) && (sp[c.id] || 0) > c.budget + 0.004), limit, keepGain };
   } else b.forEach(c => { spend += Math.max(c.budget, sp[c.id] || 0); });
   // Where the budgeted categories end up on their own, to compare with the month's budget.
   const budgeted = round2(spend);
@@ -1576,8 +1597,40 @@ function vBudget() {
     ${taxiCard()}
   </section>
   ${allowSection(p)}
+  ${offSection()}
   ${spSection()}`;
 }
+/* Days off budget: a calendar to tap, with its own months, in the Budget tab and in a pop-up from Stats. A trip
+   fills in its dates, and each day can still be changed. */
+const offTrips = ym => spCats().filter(c => hasDates(c) && (c.to >= todayISO() || (c.from <= ym + '-31' && c.to >= ym + '-01'))).sort((a, b) => a.from.localeCompare(b.from));
+const tripDays = c => { const l = []; for (let d = c.from; d <= c.to && l.length < 400; d = addDays(d, 1)) l.push(d); return l; };
+function offCal() {
+  const ym = S.offYm || thisYm(), n = offIn(ym), sum = l => l.reduce((t, c) => t + (isMonthly(c) ? 0 : c.budget), 0), was = sum(budgetFull(ym)), lead = (weekday(ym + '-01') + 6) % 7, trips = offTrips(ym);
+  const cells = '<span class="cal-d blank"></span>'.repeat(lead) + Array.from({ length: daysIn(ym) }, (_, i) => { const iso = ym + '-' + pad(i + 1), off = isOff(iso);
+    return `<button class="cal-d${off ? ' off' : ''}${iso === todayISO() ? ' now' : ''}" data-act="off-day" data-d="${iso}" aria-pressed="${off}" aria-label="${esc(dayLabel(iso))}, ${off ? 'off budget' : 'on budget'}"><span class="cal-n">${i + 1}</span>${off ? '<span class="off-t">Off</span>' : ''}</button>`; }).join('');
+  return `<div class="offc"><div class="off-m"><button class="icon-btn" data-act="off-month" data-k="-1" aria-label="Previous month">${ICON.prev}</button><b>${esc(monthLabel(ym))}</b><button class="icon-btn" data-act="off-month" data-k="1" aria-label="Next month">${ICON.next}</button></div>
+    <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="cal-w">${w}</span>`).join('')}${cells}</div>
+    ${trips.length ? `<div class="chips wrap off-trips">${trips.map(c => { const on = tripDays(c).every(isOff); return `<button class="chip${on ? ' on' : ''}" data-act="off-trip" data-id="${esc(c.id)}" aria-pressed="${on}">${esc(c.name)}, ${esc(tripRange(c).replace(/ \d{4}$/, ''))}</button>`; }).join('')}</div>` : ''}
+    <p class="st-note" aria-live="polite">${!was ? `There are no daily budgets in ${esc(monthName(ym))} to take days off.` : n ? `${n} day${n === 1 ? '' : 's'} off. ${esc(monthName(ym))}'s daily budgets add up to <span class="num">${money(sum(budgetCats(ym)), 0)}</span> instead of <span class="num">${money(was, 0)}</span>.` : `No days off in ${esc(monthName(ym))}.`}</p></div>`;
+}
+const OFF_SAY = 'Tap days that shouldn\'t use your monthly budget, like days overseas. Their share comes off the month\'s daily budgets. Everyday spending on them still counts, unless you move it to Special Spending.';
+function offSection() {
+  if (S.offOpen === undefined) S.offOpen = offDays().some(d => d >= thisYm() + '-01');
+  return `<section class="sec" id="off"><details class="big-d" id="off-d"${S.offOpen ? ' open' : ''}><summary class="sec-h"><h2>Days off budget</h2>${CHEV}</summary>
+    <p class="muted" style="font-size:13px;margin:0 0 12px">${OFF_SAY}</p>${offCal()}</details></section>`;
+}
+function offSheet(el) {
+  el.innerHTML = `<div class="grab"></div><h2>Days off budget</h2><p class="muted" style="font-size:13px;margin:0 0 12px">${OFF_SAY}</p>${offCal()}
+    <div class="sheet-actions"><button class="btn primary" data-act="close-sheet">Done</button></div>`;
+}
+document.addEventListener('toggle', e => { if (e.target.id === 'off-d') S.offOpen = e.target.open; }, true);
+// Switches days off, or back on, and redraws the calendar in place so the page stays where it is.
+function offSet(days, off) {
+  const l = new Set(offDays()); days.forEach(d => { if (off) l.add(d); else l.delete(d); });
+  if (l.size) st().off = [...l].sort(); else delete st().off;
+  saveSettings(); if (S.sheet) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+}
+function offDraw(sel) { const root = S.sheet ? $('#sheet') : $('#view'), e = root.querySelector('.offc'); if (!e) return; e.outerHTML = offCal(); const f = root.querySelector(sel); if (f) f.focus({ preventScroll: true }); }
 // Special Spending in the Budget tab: categories without dates first, then trips, newest first. Trips
 // that ended over a month ago sit under Past trips. A trip shows everything spent on it,
 // and a category without dates what's been spent in it this year.
@@ -2577,6 +2630,8 @@ function renderSheet() {
       <div class="sheet-actions">${b ? '<button class="btn danger" data-act="bal-stop">Stop tracking</button>' : '<button class="btn" data-act="close-sheet">Cancel</button>'}<button class="btn primary" data-act="bal-save">Save</button></div>`;
   } else if (s.kind === 'level') {
     renderLevel(el, s);
+  } else if (s.kind === 'off') {
+    offSheet(el);
   } else if (s.kind === 'special') {
     specialSheet(el, s);
   } else if (s.kind === 'taxi') {
@@ -2868,6 +2923,14 @@ document.addEventListener('click', e => {
   const act = b.dataset.act, id = b.dataset.id;
   switch (act) {
     case 'tab': S.q = ''; S.find = false; document.body.classList.add('enter'); setTimeout(() => document.body.classList.remove('enter'), 900); S.tab = b.dataset.tab; S.budgetEdit = false; S.bgtFrom = null; render(); window.scrollTo(0, 0); break;
+    case 'off-open': S.offYm = S.month; openSheet({ kind: 'off' }); break;
+    case 'off-month': S.offYm = addMonths(S.offYm || thisYm(), +b.dataset.k); offDraw(`[data-act=off-month][data-k="${b.dataset.k}"]`); break;
+    case 'off-day': offSet([b.dataset.d], !isOff(b.dataset.d)); offDraw(`[data-d="${b.dataset.d}"]`); break;
+    case 'off-trip': {
+      const c = catById(id), l = tripDays(c), ym = S.offYm || thisYm(); offSet(l, !l.every(isOff));
+      if (ymOf(c.from) > ym || ymOf(c.to) < ym) S.offYm = ymOf(c.from);
+      offDraw(`[data-act=off-trip][data-id="${CSS.escape(id)}"]`); break;
+    }
     case 'month': S.month = addMonths(S.month, +b.dataset.k); render(); break;
     case 'this-month': S.month = ymOf(todayISO()); render(); break;
     case 'goto-month': S.month = b.dataset.ym; render(); if (S.sheet && S.sheet.kind === 'stat') renderSheet(); break;
@@ -3373,7 +3436,7 @@ const wrHit = ym => { const t = wrTarget(ym), g = monthFlow(ym).gross; return t 
 
 // Which wraps there's enough in the ledger for. A week needs daily budgets, a month and a year need income.
 const wrExp = (from, to) => { for (let m = ymOf(from); m <= ymOf(to); m = addMonths(m, 1)) if (monthTx(m).some(t => t.type === 'exp' && t.d >= from && t.d <= to)) return true; return false; };
-const wrHasWeek = wk => atLeast('budget') && wrExp(wk[0], wk[6]) && wk.every(iso => (dayLimit(iso) || { daily: 0 }).daily > 0);
+const wrHasWeek = wk => atLeast('budget') && wrExp(wk[0], wk[6]) && wk.some(iso => !isOff(iso)) && wk.every(iso => isOff(iso) || (dayLimit(iso) || { daily: 0 }).daily > 0);
 const wrHasMonth = ym => atLeast('plan') && ym < thisYm() && !!savingsSince() && ym >= savingsSince() && monthFlow(ym).inc > 0 && monthTx(ym).some(t => t.type === 'exp');
 const wrHasYear = y => atLeast('plan') && y < thisYm().slice(0, 4) && Array.from({ length: 12 }, (_, i) => y + '-' + pad(i + 1)).filter(wrHasMonth).length >= 3;
 function wrSaw(kind, key) {
@@ -3394,7 +3457,7 @@ function wrCard() {
 }
 // Whether a week stayed within its allowance, and the weeks of a month that have ended. A week over two months goes
 // with the one most of it was in, as its wrap does.
-const wrWeekHit = wk => wk.reduce((n, iso) => { const x = dayLimit(iso) || { limit: 0, spent: 0 }; return n + x.limit - x.spent; }, 0) > -0.5;
+const wrWeekHit = wk => wk.filter(iso => !isOff(iso)).reduce((n, iso) => { const x = dayLimit(iso) || { limit: 0, spent: 0 }; return n + x.limit - x.spent; }, 0) > -0.5;
 const wrWeeks = ym => { const out = []; for (let m = wrMon(ym + '-04'); ymOf(addDays(m, 3)) === ym && addDays(m, 6) < todayISO(); m = addDays(m, 7)) { const wk = wrWeekOf(m); if (wrHasWeek(wk)) out.push(wk); } return out; };
 function wrWeekRow(ym) {
   const l = wrWeeks(ym); if (!l.length) return '';
@@ -3454,17 +3517,17 @@ const wrNum = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'], wrS
 /* week, on two pages: over or under, which days, what changed and what's left until Sunday. Then the month so far
    against a usual month and the budget, and what the week did to its projected savings. */
 function wrWeek(mon) {
-  const wk = mon ? wrWeekOf(mon) : wrLastWeek(), latest = wk[0] === wrLastWeek()[0], today = todayISO(), days = wk.map(iso => { const x = dayLimit(iso) || { limit: 0, spent: 0 }; return { iso, lim: x.limit, base: x.daily || 0, sp: x.spent, d: x.spent - x.limit }; });
-  const lim = days.reduce((n, d) => n + d.lim, 0), left = lim - days.reduce((n, d) => n + d.sp, 0), under = left > -0.5, over = days.filter(d => d.d > 0.5), max = Math.max(1, ...days.map(d => Math.max(d.sp, d.lim))), top = days.slice().sort((a, b) => b.d - a.d)[0];
+  const wk = mon ? wrWeekOf(mon) : wrLastWeek(), latest = wk[0] === wrLastWeek()[0], today = todayISO(), days = wk.map(iso => { const x = !isOff(iso) && dayLimit(iso) || { off: isOff(iso), limit: 0, spent: 0 }; return { off: x.off, iso, lim: x.limit, base: x.daily || 0, sp: x.spent, d: x.spent - x.limit }; });
+  const nOn = days.filter(d => !d.off).length, lim = days.reduce((n, d) => n + d.lim, 0), left = lim - days.reduce((n, d) => n + d.sp, 0), under = left > -0.5, over = days.filter(d => d.d > 0.5), max = Math.max(1, ...days.map(d => Math.max(d.sp, d.lim))), top = days.slice().sort((a, b) => b.d - a.d)[0];
   const buy = () => { const ids = new Set(budgetCats(ymOf(top.iso)).filter(c => !isMonthly(c)).map(c => c.id)); return monthTx(ymOf(top.iso)).filter(t => t.type === 'exp' && t.d === top.iso && ids.has(t.cat)).sort((a, b) => spendAmt(b) - spendAmt(a))[0]; };
   const names = wrAnd(over.map(d => wrWd[weekday(d.iso)])), b = under ? null : buy();
-  const say = !over.length ? 'Every day stayed within your allowance.' : under ? `${names} went over, and your other ${wrNum[7 - over.length]} days covered it.` : `${wrWd[weekday(top.iso)]} did most of it${b ? `, with ${wrM(spendAmt(b))} at ${esc(b.m)}` : ''}.`;
+  const say = !over.length ? nOn < 7 ? `${nOn === 1 ? 'Your one budget day' : `All ${wrNum[nOn]} budget days`} stayed within your allowance.` : 'Every day stayed within your allowance.' : under ? `${names} went over, and your other ${nOn < 7 ? 'budget days' : wrNum[7 - over.length] + ' days'} covered it.` : `${wrWd[weekday(top.iso)]} did most of it${b ? `, with ${wrM(spendAmt(b))} at ${esc(b.m)}` : ''}.`;
   // Days next to each other with the same budget share one line and one label, so weekdays and weekends
   // each show their own allowance. Small day-to-day changes from what was spent earlier are averaged out.
   const runs = []; days.forEach((d, i) => { const r = runs[runs.length - 1]; if (r && Math.abs(d.base - r.base) <= r.base * .04) r.n++, r.sum += d.lim; else runs.push({ i, n: 1, base: d.base, sum: d.lim }); });
   // A day keeps its own line where the average would put it on the wrong side.
   const al = i => { const r = runs.filter(r => r.i <= i).pop(), m = r.sum / r.n, d = days[i]; return Math.abs(d.lim - m) < m * .12 && (d.d > 0.5) === (d.sp - m > 0.5) ? m : d.lim; };
-  const chart = `<div class="wr-days">${days.map((d, i) => { const o = d.d > 0.5; return `<div style="--i:${i}"><span class="col"><i class="al" style="bottom:${(al(i) / max * 100).toFixed(1)}%"></i><span class="st${o ? ' ov' : ''}" style="height:${(d.sp / max * 100).toFixed(1)}%">${o ? `<b class="num">+${Math.round(d.d)}</b>` : ''}</span></span><small>${wrWd[weekday(d.iso)].slice(0, 3)}</small></div>`; }).join('')}</div><div class="wr-runs">${runs.map(r => `<span style="grid-column:span ${r.n}">${wrM(r.sum / r.n)}${r.n > 1 ? ' a day' : ''}${runs.length > 1 ? '' : ' allowance'}</span>`).join('')}</div>`;
+  const chart = `<div class="wr-days">${days.map((d, i) => { const o = d.d > 0.5; return `<div style="--i:${i}"><span class="col">${d.off ? '' : `<i class="al" style="bottom:${(al(i) / max * 100).toFixed(1)}%"></i>`}<span class="st${o ? ' ov' : ''}" style="height:${(d.sp / max * 100).toFixed(1)}%">${o ? `<b class="num">+${Math.round(d.d)}</b>` : ''}</span></span><small>${wrWd[weekday(d.iso)].slice(0, 3)}</small></div>`; }).join('')}</div><div class="wr-runs">${runs.map(r => `<span${r.base ? '' : ' class="no"'} style="grid-column:span ${r.n}">${!r.base ? 'Off' : wrM(r.sum / r.n)}${r.base && r.n > 1 ? ' a day' : ''}${runs.length > 1 ? '' : ' allowance'}</span>`).join('')}</div>`;
   // what changed the most from the week before
   const now = wrCats(wk[0], wk[6]), was = wrCats(addDays(wk[0], -7), addDays(wk[0], -1)), tot = wrSum(now) - wrSum(was), mv = wrSum(was) < 1 ? null : [...new Set(Object.keys(now).concat(Object.keys(was)))].map(id => ({ id, d: (now[id] || 0) - (was[id] || 0) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
   // what the week did to the month's projected savings
@@ -3472,7 +3535,7 @@ function wrWeek(mon) {
   const N = latest && wrAhead(addDays(wk[6], 1));
   const p1 = wrTop(`${wrDay(wk[0])} to ${wrDay(wk[6])}`, Math.abs(left), under ? 'under' : 'over', say, { cls: under ? 'good' : 'bad', ms: 2100, from: under ? lim : 0 }) + chart + wrRows([
     mv && Math.abs(mv.d) >= 1 && [`${esc(catName(mv.id))} ${mv.d > 0 ? 'rose' : 'fell'} the most`, Math.abs(tot) < 1 ? 'The week cost the same as the one before' : `The week cost ${wrM(Math.abs(tot))} ${tot > 0 ? 'more' : 'less'} than the one before`, wrSign(mv.d)],
-    N && ['Your week ahead', `${wrM(N.sum)} for the week${N.next ? `. ${esc(monthName(ymOf(N.next)))}’s budget starts ${wrWd[weekday(N.next)]}` : ''}`, N.days.map(([v, l]) => `<span class="wr-pr">${wrM(v)}<small class="wr-mv">${l}</small></span>`).join('')]]);
+    N && ['Your week ahead', `${!N.days.length ? 'Every day is off budget' : `${wrM(N.sum)} for the week${N.off ? `, with ${wrNum[N.off]} day${N.off === 1 ? '' : 's'} off budget` : ''}`}${N.next ? `. ${esc(monthName(ymOf(N.next)))}’s budget starts ${wrWd[weekday(N.next)]}` : ''}`, N.days.map(([v, l]) => `<span class="wr-pr">${wrM(v)}<small class="wr-mv">${l}</small></span>`).join('')]]);
   // The month so far, by the end of that week. A week over two months goes with the one most of it was in.
   const last = ym + '-' + pad(daysIn(ym)), end = wk[6] < last ? wk[6] : last, G = wrSoFar(ym, +end.slice(8, 10)), gone = last < today, word = (d, a, b) => Math.abs(d) < 1 ? null : `<b class="${d > 0 ? 't-bad' : 't-good'}">${wrM(Math.abs(d))} ${d > 0 ? a : b}</b>`;
   const dU = G.usual && G.at - G.usual[G.day], dB = G.at - G.plan[G.day], nth = end.slice(8, 10).replace(/^0/, ''), by = gone && end === last ? '' : ` by the ${nth}${/1\d$/.test(nth) ? 'th' : ['th', 'st', 'nd', 'rd'][nth % 10] || 'th'}`;
@@ -3535,8 +3598,8 @@ function wrYearPath(ym) {
 // average, or a weekday and a weekend day. If a new month starts in it (next), its days go by the new budget.
 function wrAhead(mon) {
   const k = (dayLimit(mon, true) || { k: 1 }).k, ds = Array.from({ length: 7 }, (_, i) => addDays(mon, i)), can = iso => budgetCats(ymOf(iso)).filter(c => !isMonthly(c)).reduce((n, c) => n + dayShare(c, iso), 0) * (ymOf(iso) === ymOf(mon) ? k : 1);
-  const sum = l => l.reduce((n, iso) => n + can(iso), 0), a = allowOn(mon) || allowOn(ds[6]), off = iso => { const w = allowOn(iso) || a, d = weekday(iso); return d === 0 || d === 6 || (d === 5 && w.from !== 6); }, we = a ? ds.filter(off) : [], wd = ds.filter(iso => !we.includes(iso));
-  return { sum: sum(ds), next: ds.find(iso => ymOf(iso) !== ymOf(mon)), days: a ? [[sum(wd) / wd.length, 'a weekday'], [sum(we) / we.length, 'a weekend day']] : [[sum(ds) / 7, 'a day']] };
+  const sum = l => l.reduce((n, iso) => n + can(iso), 0), a = allowOn(mon) || allowOn(ds[6]), off = iso => { const w = allowOn(iso) || a, d = weekday(iso); return d === 0 || d === 6 || (d === 5 && w.from !== 6); }, on = ds.filter(iso => !isOff(iso)), we = a ? on.filter(off) : [], wd = on.filter(iso => !we.includes(iso));
+  return { sum: sum(ds), next: ds.find(iso => ymOf(iso) !== ymOf(mon)), off: 7 - on.length, days: a ? [wd.length && [sum(wd) / wd.length, 'a weekday'], we.length && [sum(we) / we.length, 'a weekend day']].filter(Boolean) : on.length ? [[sum(ds) / on.length, 'a day']] : [] };
 }
 
 /* month, on two pages: what you saved, which categories did it and what stood out. Then the year's savings on the way
@@ -3590,8 +3653,8 @@ function insMonths(ym, n) {
 function insSlack(ym, nx) {
   const ms = insMonths(ym, 6); if (ms.length < 3) return null;
   // A budget with weekday and weekend amounts changes with the calendar, so it's averaged over the year ahead.
-  const avg = id => Array.from({ length: 12 }, (_, i) => (budgetCats(addMonths(nx, i)).find(c => c.id === id) || {}).budget || 0).reduce((n, v) => n + v, 0) / 12;
-  return budgetCats(nx).map(c => { const hi = Math.max(...ms.map(m => spendByCat(m)[c.id] || 0)), to = Math.ceil(hi / 10) * 10; return { id: c.id, n: catName(c.id), hi, to, b: avg(c.id), k: ms.length, left: avg(c.id) - to }; })
+  const avg = id => Array.from({ length: 12 }, (_, i) => (budgetFull(addMonths(nx, i)).find(c => c.id === id) || {}).budget || 0).reduce((n, v) => n + v, 0) / 12;
+  return budgetFull(nx).map(c => { const hi = Math.max(...ms.map(m => spendByCat(m)[c.id] || 0)), to = Math.ceil(hi / 10) * 10; return { id: c.id, n: catName(c.id), hi, to, b: avg(c.id), k: ms.length, left: avg(c.id) - to }; })
     .filter(x => x.hi > 0.5 && x.left >= 20 && x.left >= x.b * .1).sort((a, b) => b.left - a.left)[0] || null;
 }
 // What stood out: budgets you went over, the ones that cost the most over their run of months first, and whether it was
@@ -3612,7 +3675,7 @@ const wrTrimAllow = (a, to, was) => ({ wd: Math.round(a.wd * to / was * 2) / 2, 
 // Nothing changes until it's saved there.
 function wrTrim(id, to) {
   wrClose(true); const nx = addMonths(thisYm(), 1), p = planOn(nx), was = insSlack(addMonths(thisYm(), -1), nx), a = allowIn(p), two = v => wrM(v, v % 1 ? 2 : 0), z = a && a.cat === id && was && was.id === id ? wrTrimAllow(a, to, was.b) : null;
-  const say = z ? `${two(a.wd)} to <b>${two(z.wd)}</b> on weekdays and ${two(a.we)} to <b>${two(z.we)}</b> on weekends, about ${wrM(to)} a month` : `${wrM(budgetCats(nx).find(c => c.id === id).budget)} to <b>${wrM(to)}</b> a month`;
+  const say = z ? `${two(a.wd)} to <b>${two(z.wd)}</b> on weekdays and ${two(a.we)} to <b>${two(z.we)}</b> on weekends, about ${wrM(to)} a month` : `${wrM(budgetFull(nx).find(c => c.id === id).budget)} to <b>${wrM(to)}</b> a month`;
   S.tab = 'budget'; S.bgtFrom = p ? p.from : null; render(); window.scrollTo(0, 0);
   openSheet({ kind: 'plan', from: planAt(nx) ? nx : null, start: nx, trim: { id, to, z, say: `${esc(catName(id))} goes from ${say}. Everything else stays the same.` } });
 }
@@ -3814,6 +3877,7 @@ function undoName(a, b) {
     const pl = (z.plans || []).length - (s.plans || []).length; if (pl) return pl > 0 ? 'Added a budget' : 'Removed a budget';
     if (!eq(z.plans, s.plans)) return 'Budget changed';
     if (!eq(z.spBudgets, s.spBudgets)) return `${SP_NAME} budget changed`;
+    if (!eq(z.off, s.off)) { const x = s.off || [], y = z.off || [], on = y.filter(d => !x.includes(d)), l = on.length ? on : x.filter(d => !y.includes(d)); return `${l.length === 1 ? wrDay(l[0]) : l.length + ' days'} ${on.length ? 'off' : 'back on'} budget`; }
     if (z.expIncome !== s.expIncome) return 'Expected income changed';
     if (!eq(z.categories, s.categories)) return 'Categories reordered';
     return 'Changed a setting';
@@ -3851,7 +3915,7 @@ function undoApply(from, to) {
   if (S.filterCat && !catById(S.filterCat)) S.filterCat = null;
   if (S.filterAcc && !accById(S.filterAcc)) S.filterAcc = null;
   Undo.last = undoShot();
-  if (S.sheet) { if (['settings', 'stat', 'special'].includes(S.sheet.kind)) renderSheet(); else closeSheet(); }
+  if (S.sheet) { if (['settings', 'stat', 'special', 'off'].includes(S.sheet.kind)) renderSheet(); else closeSheet(); }
   const y = window.scrollY; render(); window.scrollTo(0, y);
 }
 function undoGo() { const x = Undo.back.pop(); if (!x) return; Undo.fwd.push(x); undoApply(x.b, x.a); toast(`Undone: ${x.name}`, { label: 'Redo', fn: redoGo }); Undo.said = ''; }
@@ -3863,7 +3927,7 @@ function undoBtn() { const b = $('#undo'); if (b) b.outerHTML = undoHtml(); }
 /* ---------- one place for the days ---------- */
 function daysFold(P) {
   const ids = P.totalB ? new Set((P.daily.length ? P.daily : P.withB).map(x => x.id)) : null, d = P.totalB ? P.daily : [];
-  const cal = P.future ? '' : `<div class="sec-h"><h3>Day by day</h3>${P.monthly.length && P.daily.length ? '<span class="sec-r">Daily categories</span>' : ''}</div>${calendar(P.ym, ids ? (k => ids.has(k)) : (k => !isOutside(k)), d.length ? (iso => d.reduce((n, x) => n + dayShare(x, iso), 0)) : null, 'all')}${wrWeekRow(P.ym)}`;
+  const cal = P.future ? '' : `<div class="sec-h"><h3>Day by day</h3>${P.monthly.length && P.daily.length ? '<span class="sec-r">Daily categories</span>' : ''}</div>${calendar(P.ym, ids ? (k => ids.has(k)) : (k => !isOutside(k)), d.length ? (iso => d.reduce((n, x) => n + dayShare(x, iso), 0)) : null, 'all')}${wrWeekRow(P.ym)}${atLeast('budget') && budgetFull(P.ym).some(c => !isMonthly(c)) ? `<button class="lnk off-go" data-act="off-open">${offIn(P.ym) ? `${offIn(P.ym)} day${offIn(P.ym) === 1 ? '' : 's'} off budget` : 'Take days off the budget'}</button>` : ''}`;
   const cats = m => { const b = budgetCats(m); return b.length ? b : P.withB; };
   const tr = trendChart(P.ym, P.totalB ? ((k, m) => cats(m).some(x => x.id === k)) : (k => !isOutside(k)), m => !P.totalB || !budgetCats(m).length ? 0 : cats(m).reduce((n, x) => n + x.budget, 0));
   return `<details class="days" id="days"${S.daysOpen ? ' open' : ''}><summary class="hero-link"><span>${P.future ? 'Last six months' : 'Day by day and last six months'}</span>${CHEV}</summary><div class="days-in">${cal}<div class="sec-h" style="margin-top:20px"><h3>Last six months</h3></div>${tr}</div></details>`;
@@ -3873,7 +3937,7 @@ document.addEventListener('toggle', e => { if (e.target.id === 'days') S.daysOpe
 /* ---------- projected savings at another daily spend ----------
    The savings figure itself moves with the slider, so there's only one projection. */
 function wiSlider(ym, cur) {
-  const P = cur.paced, left = daysIn(ym) - +todayISO().slice(8, 10); if (ym !== thisYm() || !P || left < 1) return '';
+  const P = cur.paced, left = onDays(ym, +todayISO().slice(8, 10) + 1, daysIn(ym)); if (ym !== thisYm() || !P || left < 1) return '';
   const d0 = Math.round(P.daily0), max = Math.max(10, Math.ceil(d0 * 2 / 5) * 5);
   return `<div class="wi"><div class="wi-h"><label for="wi-r" id="wi-l">If you spend <b class="num">${money(d0)} a day</b></label><span id="wi-b">Your daily budget</span><button class="lnk" id="wi-x" data-act="wi-reset" aria-label="Reset to your daily budget" hidden>Reset</button></div><input type="range" class="sl" id="wi-r" min="0" max="${max}" value="${d0}" data-d0="${d0}" data-left="${left}" data-g="${cur.gross}" data-n="${cur.saved}" data-t="${saveTarget(ym)}" style="--p:${d0 / max * 100}%"></div>`;
 }
@@ -3926,8 +3990,8 @@ function preview() {
     if (kind === 'sp') return show('Daily allowance', 'stays the same');
     if (!c) return show('');
     if (isMonthly(c)) { const l = c.budget - P.sp[cat]; return show(l < -0.5 ? bad(money(-l) + ' over budget') : left(l), 'this month'); }
-    const l = P.perDay - P.todaySp, nx = P.day < P.days ? dayLimit(ym + '-' + pad(P.day + 1)) : null;
-    if (d !== todayISO()) show(left(c.budget - P.sp[cat]), 'this month');
+    const l = P.perDay - P.todaySp, nx = P.day < P.days && !isOff(ym + '-' + pad(P.day + 1)) ? dayLimit(ym + '-' + pad(P.day + 1)) : null;
+    if (d !== todayISO() || P.off) show(left(c.budget - P.sp[cat]), 'this month');
     else if (l >= -0.5) show(left(l), 'for today');
     else show(bad(money(-l) + ' over today'), nx ? money(nx.limit) + ' tomorrow' : '');
   } finally { M.txns = was; moneyDp = null; }

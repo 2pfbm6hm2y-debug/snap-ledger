@@ -134,6 +134,19 @@ out from the calendar, and the daily allowance in Stats follows each day's amoun
 other daily categories. Each budget keeps its own amounts, so you can step them down from one month to
 the next.
 
+## Days off budget
+
+In the **Budget** tab, **Days off budget** is a calendar where you tap days that shouldn't use your monthly
+budget, like days overseas. It has its own months, so you can set days ahead or go back. A trip with dates
+can fill them in with one tap, and you can still change each day. Nothing is taken off by itself. The same calendar
+opens from **Day by day** on Stats.
+
+Each day off takes its own share out of that month's daily budgets, and the other days keep theirs. Monthly
+bills stay as they are. The savings target goes up by the same amount, and so do projected savings for days still
+to come. Everyday spending on a day off still counts toward the month, unless you move it to Special
+Spending. Days off don't count for or against your streak, and the week wrap adds up only the days with a
+budget. A week that's fully off gets no wrap.
+
 ## Taxis apart from buses and trains
 
 If taxis and public transport share a category, the **Budget** tab offers **Split out taxis**. It moves
