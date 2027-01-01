@@ -147,6 +147,8 @@ to come. Everyday spending on a day off still counts toward the month, unless yo
 Spending. Days off don't count for or against your streak, and the week wrap adds up only the days with a
 budget. A week that's fully off gets no wrap.
 
+A short pop-up shows how it works once, the first time the app opens with daily budgets set.
+
 ## Taxis apart from buses and trains
 
 If taxis and public transport share a category, the **Budget** tab offers **Split out taxis**. It moves

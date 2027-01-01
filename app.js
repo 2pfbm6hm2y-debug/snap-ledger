@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1623,6 +1623,20 @@ function offSheet(el) {
   el.innerHTML = `<div class="grab"></div><h2>Days off budget</h2><p class="muted" style="font-size:13px;margin:0 0 12px">${OFF_SAY}</p>${offCal()}
     <div class="sheet-actions"><button class="btn primary" data-act="close-sheet">Done</button></div>`;
 }
+// How days off work, shown once: when the app opens on a ledger with daily budgets and no days off yet.
+// Someone new sees it after setting budgets, never on top of the welcome.
+const TIP_OFF = 'snapledger:tip-off';
+function offTip() {
+  if (S.demo || !st() || !atLeast('budget') || S.sheet || WR.el || lsGet(TIP_OFF) || !budgetFull().some(c => !isMonthly(c))) return;
+  lsSet(TIP_OFF, '1'); if (!offDays().length) openSheet({ kind: 'off-tip' });
+}
+function offTipSheet(el) {
+  const steps = ['Open <b>Budget</b> and find <b>Days off budget</b>.', 'Tap the days you\'re away, or tap a trip to fill in its dates.', 'That month\'s budget shrinks. Your other days stay the same.'];
+  el.innerHTML = `<div class="grab"></div><h2>Going away? Take those days off your budget</h2>
+    <div class="cal tip-cal" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w, i) => { const off = i > 1 && i < 5; return `<span class="cal-d${off ? ' off' : ''}" style="--i:${i}"><span class="cal-n">${w}</span>${off ? '<span class="off-t">Off</span>' : ''}</span>`; }).join('')}</div>
+    <ol class="sec wl-home">${steps.map((x, i) => `<li><span>${i + 1}</span><p>${x}</p></li>`).join('')}</ol>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Got it</button><button class="btn primary" data-act="off-show">Show me</button></div>`;
+}
 document.addEventListener('toggle', e => { if (e.target.id === 'off-d') S.offOpen = e.target.open; }, true);
 // Switches days off, or back on, and redraws the calendar in place so the page stays where it is.
 function offSet(days, off) {
@@ -2632,6 +2646,8 @@ function renderSheet() {
     renderLevel(el, s);
   } else if (s.kind === 'off') {
     offSheet(el);
+  } else if (s.kind === 'off-tip') {
+    offTipSheet(el);
   } else if (s.kind === 'special') {
     specialSheet(el, s);
   } else if (s.kind === 'taxi') {
@@ -2923,6 +2939,8 @@ document.addEventListener('click', e => {
   const act = b.dataset.act, id = b.dataset.id;
   switch (act) {
     case 'tab': S.q = ''; S.find = false; document.body.classList.add('enter'); setTimeout(() => document.body.classList.remove('enter'), 900); S.tab = b.dataset.tab; S.budgetEdit = false; S.bgtFrom = null; render(); window.scrollTo(0, 0); break;
+    case 'off-show': closeSheet(); S.tab = 'budget'; S.bgtFrom = null; S.offYm = null; S.offOpen = true; render();
+      window.scrollTo(0, $('#off').getBoundingClientRect().top + window.scrollY - 80); $('#off summary').focus({ preventScroll: true }); break;
     case 'off-open': S.offYm = S.month; openSheet({ kind: 'off' }); break;
     case 'off-month': S.offYm = addMonths(S.offYm || thisYm(), +b.dataset.k); offDraw(`[data-act=off-month][data-k="${b.dataset.k}"]`); break;
     case 'off-day': offSet([b.dataset.d], !isOff(b.dataset.d)); offDraw(`[data-d="${b.dataset.d}"]`); break;
@@ -4039,6 +4057,7 @@ async function boot() {
   try { const pre = new Image(); pre.src = OK_BUNNY; } catch (e) {}
   if (S.demo && S.mode === 'device' && !lsGet('snapledger:welcomed')) wlOpen();
   renderBanner();
+  offTip();
   window.addEventListener('pagehide', () => { S.leaving = true; });
   window.addEventListener('pageshow', () => { S.leaving = false; });
   checkInbox(false);

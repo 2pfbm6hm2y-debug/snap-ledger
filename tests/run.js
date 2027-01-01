@@ -15,6 +15,8 @@ const errors = [];
 async function open(opt = {}) {
   const c = await browser.newContext({ viewport: { width: opt.w || 390, height: opt.h || 844 }, colorScheme: opt.dark ? 'dark' : 'light', ...(opt.ua ? { userAgent: opt.ua } : {}), hasTouch: true, timezoneId: 'Asia/Singapore', locale: 'en-SG', reducedMotion: opt.motion ? 'no-preference' : 'reduce', serviceWorkers: opt.sw ? 'allow' : 'block' });
   if (opt.keyboard) await c.addInitScript(() => { window._vv = Object.assign(new EventTarget(), { offsetTop: 0, scale: 1, height: innerHeight }); Object.defineProperty(window, 'visualViewport', { get: () => window._vv }); });
+  // The pop-up on days off shows once, so tests start after it unless they ask for it.
+  if (!opt.tip) await c.addInitScript(() => { try { localStorage.setItem('snapledger:tip-off', '1'); } catch (e) {} });
   const p = await c.newPage();
   p.setDefaultTimeout(5000);
   p.on('pageerror', e => errors.push(e.stack.slice(0, 400)));
@@ -482,6 +484,16 @@ const tests = {
     // 1,300 left in Food on a day off: 1,250 x 30/31 less 1,416.50 leaves nothing, so the allowance sits at its floor of half.
     const r = await open({ data: withOff(['2027-01-12'], [{ ...F.months['2027-01'].txns[5], id: 'big', d: '2027-01-12', amt: 1300 }]) }); assert.match(await r.getAttribute('#liq', 'aria-label'), /of S\$20 allowance/);
     const w = await open({ data: withOff(Array.from({ length: 31 }, (_, i) => '2027-01-' + String(i + 1).padStart(2, '0'))), ready: '.hero' }); assert.match(await w.text('.hero'), /Of your S\$180 budget/); assert.equal((await fig(w))[1], 3820);
+  },
+  async 'the pop-up on days off shows once, leads to the calendar, and waits for budgets'() {
+    for (const [w, h, dark] of [[390, 844, 0], [390, 844, 1], [360, 660, 0]]) {
+      const p = await open({ w, h, dark, tip: true }); assert.match(await p.text('#sheet'), /Going away\? Take those days off your budget/); await p.shot(`tip-${w}-${dark}`);
+      assert(await p.evaluate(() => { const s = document.querySelector('#sheet'); return s.scrollHeight - s.clientHeight <= 2; }), 'the pop-up scrolls at ' + w);
+      await p.click('[data-act=off-show]'); const y = await p.evaluate(() => document.querySelector('#off').getBoundingClientRect().top); assert(y > 40 && y < 200, 'calendar at ' + y); assert(await p.isVisible('.offc')); await p.shot(`tip-show-${w}-${dark}`);
+      assert.deepEqual((await p.saved()).settings, F.settings); await p.reopen(); assert(await p.isHidden('#sheet-wrap'));
+    }
+    const n = await open({ tip: true, empty: true, noInbox: true }); assert(await n.isHidden('#sheet-wrap'));
+    const t = await open({ tip: true, ready: '.hero', data: { ...F, settings: { ...F.settings, categories: F.settings.categories.map(c => ({ ...c, budget: null })) } } }); assert(await t.isHidden('#sheet-wrap')); assert.equal(await t.evaluate(() => localStorage.getItem('snapledger:tip-off')), null);
   },
   async 'days off follow weekday and weekend amounts'() {
     // Food at 20 Monday to Thursday and 30 Friday to Sunday. In January 2027 that is 16 x 20 + 15 x 30 = 770. Friday 22 and Monday 25 take off 50.

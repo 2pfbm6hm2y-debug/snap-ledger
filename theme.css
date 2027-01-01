@@ -226,3 +226,4 @@ body.wr-on{overflow:hidden}
 /* days off budget */
 .cal-d.off{background:none;border:1px dashed var(--muted)}.cal-d.off .cal-n{opacity:.7}.off-t{font-size:11px;font-weight:600;color:var(--muted)}.offc .cal-d:not(.off):not(.blank){background:var(--surface-2)}.offc .cal-d .cal-n{font-size:13px}.offc .cal-d.now .cal-n{color:var(--accent);opacity:1;font-weight:700}
 .off-m{display:flex;align-items:center;justify-content:space-between;margin:0 -8px 4px}.off-m .icon-btn{width:44px;height:44px}.off-trips{margin:14px 0 0;padding:0}.off-go{display:block;min-height:44px;padding:0}.off-big{font:400 34px/1.15 var(--serif);letter-spacing:-.015em}.wr-runs .no{border-color:transparent}
+.tip-cal{margin:4px 0 14px;gap:6px}.tip-cal .cal-d{display:flex}.tip-cal .cal-d:not(.off){background:var(--surface)}.sheet .wl-home{margin-bottom:14px}@media(prefers-reduced-motion:no-preference){.tip-cal .off{animation:rise .35s calc(.15s + var(--i)*.12s) both}}
