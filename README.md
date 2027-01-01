@@ -142,8 +142,11 @@ can fill them in with one tap, and you can still change each day. Nothing is tak
 opens from **Day by day** on Stats.
 
 Each day off takes its own share out of that month's daily budgets, and the other days keep theirs. Monthly
-bills stay as they are. The savings target goes up by the same amount, and so do projected savings for days still
-to come. Everyday spending on a day off still counts toward the month, unless you move it to Special
+bills stay as they are. What's freed goes toward that month's Special Spending first, so gross savings and the
+target stay comparable with other months, and a trip doesn't look like extra saving. Stats shows it as **Budget from days
+off** under Special Spending, and net savings still match your balances. The whole amount is set aside until the month ends.
+After that, whatever Special Spending didn't use counts as saved. The yearly Special Spending budget still counts
+trips in full. Everyday spending on a day off still counts toward the month, unless you move it to Special
 Spending. Days off don't count for or against your streak, and the week wrap adds up only the days with a
 budget. A week that's fully off gets no wrap.
 
