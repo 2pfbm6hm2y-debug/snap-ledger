@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -243,8 +243,16 @@ const onDays = (ym, d1, d2) => { let n = 0; for (let d = d1; d <= d2; d++) if (!
 const incomeIn = p => { const v = p ? p.income : st().expIncome; return v > 0 ? v : 0; };
 const incomeOn = ym => incomeIn(planOn(ym));
 const billOn = (id, iso) => { const c = catById(id); return !!c && isMonthly(catIn(c, planOn(ymOf(iso)))); };
+/* What days off take out of a month's daily budgets goes toward its Special Spending first, so a month with a trip
+   doesn't look like a month of extra saving. It comes off gross savings and the target alike, and net stays as it was.
+   Once a month is over, only what its Special Spending used counts, and the rest is saved. */
+const offFree = ym => { if (!offIn(ym)) return 0; const sum = l => l.reduce((n, c) => n + (isMonthly(c) ? 0 : c.budget), 0); return round2(sum(budgetFull(ym)) - sum(budgetCats(ym))); };
+function offCover(ym) {
+  const free = offFree(ym); if (!free || ym >= thisYm()) return free;
+  return round2(Math.min(free, Math.max(0, monthTx(ym).reduce((n, t) => n + (t.type === 'exp' && isOutside(t.cat) ? spendAmt(t) : 0), 0))));
+}
 // The savings target is what's left of expected income once every monthly budget is spent.
-const saveTarget = (ym = thisYm()) => { const inc = incomeOn(ym), b = budgetCats(ym).reduce((n, c) => n + c.budget, 0); return inc > b ? round2(inc - b) : 0; };
+const saveTarget = (ym = thisYm()) => { const inc = incomeOn(ym), b = budgetCats(ym).reduce((n, c) => n + c.budget, 0) + offCover(ym); return inc > b ? round2(inc - b) : 0; };
 // The budget open in the Budget tab (null for the first one), and a month it applies to.
 const openPlan = () => S.bgtFrom === null ? planOn(thisYm()) : planAt(S.bgtFrom);
 const planMonth = p => p ? p.from : plans().length ? addMonths(plans()[0].from, -1) : thisYm();
@@ -1190,11 +1198,13 @@ function trendChart(ym, inSel, budgetOf) {
 // What you kept each month: income minus everything spent, outside-budget spending included.
 // Transfers (card bills, moving money to savings or investments) don't count either way.
 // Gross savings is income less everything except special spending (categories outside the monthly
-// budget). Net savings takes special spending off too, so it matches your balances.
+// budget), and less the budget from days off that goes toward it (cover). Net savings is income less everything spent,
+// so it matches your balances: gross plus cover less special.
 function monthFlow(ym) {
   let inc = 0, sp = 0, special = 0;
   monthTx(ym).forEach(t => { if (t.type === 'inc') inc += t.amt; else if (t.type === 'exp') { const a = spendAmt(t); sp += a; if (isOutside(t.cat)) special += a; } });
-  return { ym, inc: round2(inc), sp: round2(sp), special: round2(special), gross: round2(inc - sp + special), saved: round2(inc - sp) };
+  const cover = offCover(ym);
+  return { ym, inc: round2(inc), sp: round2(sp), special: round2(special), cover, gross: round2(inc - sp + special - cover), saved: round2(inc - sp) };
 }
 // This month (or a future one) as it's likely to end. Income is what you expect or what's come in,
 // whichever is more. This month, daily categories count together, the same way the daily allowance
@@ -1234,7 +1244,7 @@ function projectMonth(ym) {
   let special = 0;
   Object.keys(sp).forEach(id => { if (!b.some(c => c.id === id)) { spend += sp[id]; if (isOutside(id)) special += sp[id]; } });
   const inc = Math.max(f.inc, exp);
-  return { inc: round2(inc), incExpected: exp > f.inc, sp: round2(spend), special: round2(special), gross: round2(inc - spend + special), saved: round2(inc - spend), actual: f, paced, budgeted, ends };
+  return { inc: round2(inc), incExpected: exp > f.inc, sp: round2(spend), special: round2(special), cover: f.cover, gross: round2(inc - spend + special - f.cover), saved: round2(inc - spend), actual: f, paced, budgeted, ends };
 }
 // Projected gross savings at the start of a given day this month, before anything dated that day: what
 // was spent and earned before it, with the daily budget for that day and every day after.
@@ -1249,7 +1259,7 @@ function projectAtStart(iso) {
   });
   b.forEach(c => { spend += isMonthly(c) ? Math.max(c.budget, sp[c.id] || 0) : (sp[c.id] || 0) + shareFrom(c, ym, days - left + 1, days); });
   Object.keys(sp).forEach(id => { if (!b.some(c => c.id === id) && !isOutside(id)) spend += sp[id]; });
-  return Math.max(inc, exp) - spend;
+  return Math.max(inc, exp) - spend - offCover(ym);
 }
 // What yesterday did to this month's projection: the start of today against the start of yesterday,
 // so today's spending doesn't blur it. For daily categories that's the daily budget less what they
@@ -1269,6 +1279,7 @@ function savingsSince() {
   if (incomeOn(nowYm) > 0 && (!since || since > nowYm)) since = nowYm;
   return since;
 }
+const offRow = v => v > 0.004 ? `<div><span>Budget from days off</span><span class="num">+${money(v)}</span></div>` : '';
 function savingsSection(ym) {
   const target = saveTarget(ym);
   const nowYm = ymOf(todayISO()), ahead = ym >= nowYm, since = savingsSince();
@@ -1291,15 +1302,15 @@ function savingsSection(ym) {
   }
   h += wiSlider(ym, cur);
   // How gross savings is worked out, then straight below it, what special spending takes off.
-  const everyday = round2(cur.sp - cur.special);
+  const everyday = round2(cur.sp - cur.special), less = cur.cover > 0.004 ? ` − <span class="num">${money(cur.cover)}</span> of budget from days off, which goes toward ${esc(spName)}` : '';
   h = h.replace('<!--sv-->', () => info('sv', `<p class="sv-note">${ahead
-    ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced && cur.paced.varies ? 'if you spend each day\'s budget from today' : cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats(ym).length ? 'if every budget is used up' : 'so far'}, before special spending.`
-    : `Income <span class="num">${money(cur.inc)}</span> − spending <span class="num">${money(everyday)}</span>, before special spending.`}</p>`));
+    ? `${cur.incExpected ? 'Expected income' : 'Income'} <span class="num">${money(cur.inc)}</span> − projected spending <span class="num">${money(everyday)}</span> ${cur.paced && cur.paced.varies ? 'if you spend each day\'s budget from today' : cur.paced ? `if you spend your <span class="num">${money(cur.paced.daily0)}</span> daily budget` : budgetCats(ym).length ? 'if every budget is used up' : 'so far'}${less}, before special spending.`
+    : `Income <span class="num">${money(cur.inc)}</span> − spending <span class="num">${money(everyday)}</span>${less}, before special spending.`}</p>`));
   // Net: what's left after special spending, the figure that matches your balances.
   h += `<div class="sv-split">${cur.special > 0.004
       ? `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(ym.slice(0, 4))}" data-ym="${esc(ym)}" data-scope="month" aria-label="See ${esc(spName)} in ${esc(monthLabel(ym))}"><span>${esc(spName)}${ym === nowYm ? ' this month' : ''}</span><span class="num">−${money(cur.special)}</span>${CHEV}</button>`
       : `<div><span>${esc(spName)}${ym === nowYm ? ' this month' : ''}</span><span class="num">${money(0)}</span></div>`}
-    <div class="net"><span>Net savings${ahead ? ', projected' : ''}</span><span class="num">${money(cur.saved)}</span></div></div>`;
+    ${offRow(cur.cover)}<div class="net"><span>Net savings${ahead ? ', projected' : ''}</span><span class="num">${money(cur.saved)}</span></div></div>`;
   // Last six months, this one projected.
   const months = []; for (let k = -5; k <= 0; k++) { const m = addMonths(ym, k); if (m >= since) months.push(Object.assign(mine(m), { ym: m })); }
   const past = []; for (let m = since; m < nowYm && m <= ym; m = addMonths(m, 1)) past.push(monthFlow(m));
@@ -1308,7 +1319,7 @@ function savingsSection(ym) {
   if (streak >= 2) h += `<p class="save-cheer">${target ? `Target hit ${streak} months in a row.` : `${streak} months in a row with money saved.`}</p>`;
   if (months.length > 1) {
     // Each bar is gross savings against the target line. The hollow end is what special spending
-    // took, so the solid part left is net savings. The legend only lists what's on the chart.
+    // took beyond the budget from days off, so the solid part left is net savings. The legend only lists what's on the chart.
     const tgts = months.map(x => saveTarget(x.ym)), anyT = tgts.some(t => t > 0);
     const max = Math.max(1, ...tgts, ...months.map(x => Math.abs(x.gross))) * 1.1, pct = v => (v / max * 100).toFixed(1);
     const kind = x => x.gross < 0 ? 'down' : 'net';
@@ -1327,7 +1338,7 @@ function savingsSection(ym) {
     const axis = `<div class="sv-axis" aria-hidden="true"><span></span><span class="sv-ax">${[0].concat(ticks).map(v => `<i style="left:${pct(v)}%">${axLabel(v)}</i>`).join('')}</span><span></span></div>`;
     h += `<div class="sv-chart"><div class="sv-ch sv-ch-row"><span>Savings by month</span><span>Gross</span></div>`;
     h += `<div class="sv-hist">${grid}` + months.map((x, i) => {
-      const proj = x.ym >= nowYm, k = kind(x), cut = x.gross > 0 ? Math.min(x.special, x.gross) : 0;
+      const proj = x.ym >= nowYm, k = kind(x), cut = x.gross > 0 ? Math.min(Math.max(0, x.special - x.cover), x.gross) : 0;
       return `<button class="sv-row${x.ym === ym ? ' cur' : ''}" data-act="goto-month" data-ym="${x.ym}" aria-label="${esc(monthLabel(x.ym))}: ${money(x.gross)} gross${x.special > 0.004 ? `, ${money(x.saved)} net after special spending` : ''}${proj ? ', projected' : ''}">
         <span class="sv-m">${esc(monthShort(x.ym))}</span>
         <span class="sp-track">${tgts[i] ? `<i class="save-tgt" style="left:${pct(tgts[i])}%"></i>` : ''}<span class="save-fill ${k}${proj ? ' proj' : ''}" style="width:${pct(Math.abs(x.gross))}%"></span>${cut > 0.004 ? `<span class="save-sp ${k}${proj ? ' proj' : ''}" style="left:${pct(x.gross - cut)}%;width:${pct(cut)}%"></span>` : ''}</span>
@@ -1342,12 +1353,12 @@ const upTo = ym => ym && ym < thisYm() && ym.slice(5) !== '12' ? ym : null;
 // This month counts as projected.
 function yearRecap(ym, since, nowYm, spName) {
   const y = ym.slice(0, 4), to = upTo(ym), end = to || nowYm;
-  let g = 0, n = 0, months = 0, special = 0;
+  let g = 0, n = 0, months = 0, special = 0, cover = 0;
   for (let m = 1; m <= 12; m++) {
     const mym = y + '-' + pad(m);
     if (mym < since || mym > end) continue;
     const f = mym === nowYm ? projectMonth(mym) : monthFlow(mym);
-    g += f.gross; n += f.saved; special += f.special; months++;
+    g += f.gross; n += f.saved; special += f.special; cover += f.cover; months++;
   }
   if (!months) return '';
   const thisYear = y === nowYm.slice(0, 4), lines = [[spName, special]];
@@ -1355,7 +1366,7 @@ function yearRecap(ym, since, nowYm, spName) {
     <div><span>Gross savings</span><span class="num">${money(g)}</span></div>
     ${lines.map(([name, v]) => Math.abs(v) < 0.005 ? `<div><span>${esc(name)}</span><span class="num">${money(0)}</span></div>`
       : `<button class="sv-sp" data-act="sp-sheet" data-y="${esc(y)}"${to ? ` data-ym="${esc(to)}" data-scope="year"` : ''} aria-label="See all ${esc(name)} in ${esc(y)}${to ? ' to ' + esc(monthName(to)) : ''}"><span>${esc(name)}</span><span class="num">−${money(v)}</span>${CHEV}</button>`).join('')}
-    <div class="net"><span>Net savings</span><span class="num">${money(n)}</span></div></div>
+    ${offRow(cover)}<div class="net"><span>Net savings</span><span class="num">${money(n)}</span></div></div>
     ${thisYear ? to ? '' : `<p class="sv-note" style="margin-top:2px">${esc(monthName(nowYm))} counted as projected.</p>` : wrHasYear(y) ? `<button class="lnk" data-wr="year" data-y="${esc(y)}">See the ${esc(y)} wrap</button>` : ''}</div>`;
 }
 /* ---------- special spending ----------
@@ -1622,6 +1633,20 @@ function offSection() {
 function offSheet(el) {
   el.innerHTML = `<div class="grab"></div><h2>Days off budget</h2><p class="muted" style="font-size:13px;margin:0 0 12px">${OFF_SAY}</p>${offCal()}
     <div class="sheet-actions"><button class="btn primary" data-act="close-sheet">Done</button></div>`;
+}
+// How days off work, shown once: when the app opens on a ledger with daily budgets and no days off yet.
+// Someone new sees it after setting budgets, never on top of the welcome.
+const TIP_OFF = 'snapledger:tip-off';
+function offTip() {
+  if (S.demo || !st() || !atLeast('budget') || S.sheet || WR.el || lsGet(TIP_OFF) || !budgetFull().some(c => !isMonthly(c))) return;
+  lsSet(TIP_OFF, '1'); if (!offDays().length) openSheet({ kind: 'off-tip' });
+}
+function offTipSheet(el) {
+  const steps = ['Open <b>Budget</b> and find <b>Days off budget</b>.', 'Tap the days you\'re away, or tap a trip to fill in its dates.', 'That month\'s budget shrinks. Your other days stay the same.'];
+  el.innerHTML = `<div class="grab"></div><h2>Going away? Take those days off your budget</h2>
+    <div class="cal tip-cal" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w, i) => { const off = i > 1 && i < 5; return `<span class="cal-d${off ? ' off' : ''}" style="--i:${i}"><span class="cal-n">${w}</span>${off ? '<span class="off-t">Off</span>' : ''}</span>`; }).join('')}</div>
+    <ol class="sec wl-home">${steps.map((x, i) => `<li><span>${i + 1}</span><p>${x}</p></li>`).join('')}</ol>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Got it</button><button class="btn primary" data-act="off-show">Show me</button></div>`;
 }
 document.addEventListener('toggle', e => { if (e.target.id === 'off-d') S.offOpen = e.target.open; }, true);
 // Switches days off, or back on, and redraws the calendar in place so the page stays where it is.
@@ -2632,6 +2657,8 @@ function renderSheet() {
     renderLevel(el, s);
   } else if (s.kind === 'off') {
     offSheet(el);
+  } else if (s.kind === 'off-tip') {
+    offTipSheet(el);
   } else if (s.kind === 'special') {
     specialSheet(el, s);
   } else if (s.kind === 'taxi') {
@@ -2923,6 +2950,8 @@ document.addEventListener('click', e => {
   const act = b.dataset.act, id = b.dataset.id;
   switch (act) {
     case 'tab': S.q = ''; S.find = false; document.body.classList.add('enter'); setTimeout(() => document.body.classList.remove('enter'), 900); S.tab = b.dataset.tab; S.budgetEdit = false; S.bgtFrom = null; render(); window.scrollTo(0, 0); break;
+    case 'off-show': closeSheet(); S.tab = 'budget'; S.bgtFrom = null; S.offYm = null; S.offOpen = true; render();
+      window.scrollTo(0, $('#off').getBoundingClientRect().top + window.scrollY - 80); $('#off summary').focus({ preventScroll: true }); break;
     case 'off-open': S.offYm = S.month; openSheet({ kind: 'off' }); break;
     case 'off-month': S.offYm = addMonths(S.offYm || thisYm(), +b.dataset.k); offDraw(`[data-act=off-month][data-k="${b.dataset.k}"]`); break;
     case 'off-day': offSet([b.dataset.d], !isOff(b.dataset.d)); offDraw(`[data-d="${b.dataset.d}"]`); break;
@@ -3633,7 +3662,7 @@ function wrMonth(ym = addMonths(thisYm(), -1)) {
     ['Everyday spending', `${wrM(G.sp)} on a ${wrM(G.b)} budget${unb > 0.5 ? `, ${wrM(unb)} of it unbudgeted` : ''}`, part(G.every, 'under budget', 'over budget', 'on budget')],
     (G.sx > 0.5 || G.sb > 0) && [esc(SP_NAME), G.sb ? `${wrM(G.sx)} of ${wrM(G.sb)} spent this year` : `${wrM(G.sx)} this year, with no budget`, part(G.special, 'left unspent', G.sb ? 'over budget' : 'not planned', G.sx > G.sb + 0.5 ? 'no change' : 'within budget')],
     ['Income', `${wrM(G.inc)} of ${wrM(G.exp)} planned`, part(G.more, 'more than planned', 'less than planned', 'as planned')]]) + wrDone;
-  wrStory('month', 'Your ' + monthName(ym), [['ink', seal + wrTop(esc(monthName(ym)), Math.abs(f.gross), '', `${sub ? `<b class="${d >= -0.5 ? 't-good' : 't-bad'}">${sub}</b> ` : ''}${why.length ? `You ${wrAnd(why)}.` : ''}`, { ms: 1700 }) + bars + (why1.length ? `<p class="wr-h">Biggest purchase where you went over</p>` : '') + wrRows([
+  wrStory('month', 'Your ' + monthName(ym), [['ink', seal + wrTop(esc(monthName(ym)), Math.abs(f.gross), '', `${sub ? `<b class="${d >= -0.5 ? 't-good' : 't-bad'}">${sub}</b> ` : ''}${why.length ? `You ${wrAnd(why)}.` : ''}${f.cover >= 1 ? ` ${wrM(f.cover)} from days off went toward ${esc(SP_NAME)}.` : ''}`, { ms: 1700 }) + bars + (why1.length ? `<p class="wr-h">Biggest purchase where you went over</p>` : '') + wrRows([
     ...why1, up,
     why1.length < 2 && sl && [`Unused budget`, `${esc(sl.n)} peaked at ${wrM(sl.hi)} in ${sl.k} months, on a ${wrM(sl.b)} budget. <button class="wr-lk" data-wr="trim" data-id="${esc(sl.id)}" data-to="${sl.to}">Lower it</button>`, `${wrM(sl.left * 12)}<small class="wr-mv">a year</small>`]
   ]) + (p2 ? '' : wrDone)], p2 && ['ink', p2]].filter(Boolean), ym);
@@ -3685,7 +3714,7 @@ function wrYearData(y) {
   const since = savingsSince(), ms = Array.from({ length: 12 }, (_, i) => y + '-' + pad(i + 1)).map(ym => Object.assign(monthFlow(ym), { has: ym >= since && monthTx(ym).some(t => t.type !== 'adj') })), on = ms.filter(m => m.has), sum = k => on.reduce((n, m) => n + m[k], 0), cat = {}, bud = {};
   on.forEach(m => { const sp = spendByCat(m.ym), bs = budgetCats(m.ym); Object.keys(sp).forEach(id => { if (!isOutside(id)) cat[id] = (cat[id] || 0) + sp[id]; });
     bs.forEach(c => { const o = bud[c.id] = bud[c.id] || { id: c.id, n: catName(c.id), d: 0, ov: 0, k: 0 }, x = (sp[c.id] || 0) - c.budget; o.d += x; o.k++; if (x > 0.5) o.ov++; }); });
-  const inc = sum('inc'), saved = sum('saved'), gross = sum('gross'), special = sum('special'), target = on.every(m => wrTarget(m.ym) > 0) ? on.reduce((n, m) => n + wrTarget(m.ym), 0) : 0, more = target ? on.reduce((n, m) => n + m.inc - incomeOn(m.ym), 0) : 0;
+  const inc = sum('inc'), saved = sum('saved'), cover = sum('cover'), gross = sum('gross') + cover, special = sum('special'), target = on.every(m => wrTarget(m.ym) > 0) ? on.reduce((n, m) => n + wrTarget(m.ym), 0) + cover : 0, more = target ? on.reduce((n, m) => n + m.inc - incomeOn(m.ym), 0) : 0;
   return { y, ms, on, inc, saved, gross, special, target, more, day: target > spBudget(y) ? gross - target - more : -(inc - gross), keep: inc > 0 ? Math.round(saved / inc * 100) : 0, hits: on.filter(m => wrHit(m.ym)).length, best: on.slice().sort((a, b) => b.saved - a.saved)[0],
     cats: Object.keys(cat).map(id => ({ id, n: catName(id), v: cat[id] })).sort((a, b) => b.v - a.v), bud: Object.values(bud).sort((a, b) => b.d - a.d), sp2: spYear(y).groups.filter(g => g.sum > 0.5) };
 }
@@ -3737,7 +3766,7 @@ function wrYear(y = String(thisYm().slice(0, 4) - 1)) {
   const p3 = list.length && wrTop(esc(SP_NAME), sp, 'spent', sb > 0 ? `<b class="${sp > sb ? 't-bad' : 't-good'}">${wrM(Math.abs(sb - sp))} ${sp > sb ? 'over' : 'under'}</b> your ${wrM(sb)} budget. ${wrPaceSay(gl)}` : `Without it, you'd have saved ${wrM(D.gross)}.`, { ms: 1500 }) + wrPaceChart(gl, sb)
     + `<div class="wr-sp">${list.map((x, i) => `<div style="--i:${i}"><b>${esc(x.n)}${x.w ? ` <small>${esc(x.w)}</small>` : ''}</b><b class="num">${wrM(x.s)}</b><i style="--w:${(x.s / mx * 100).toFixed(1)}%"></i></div>`).join('')}</div>`;
   // Next year, net: every month goes to budget, and Special Spending to its own. Without a budget for it, this year's total stands in.
-  let g = 0; for (let i = 1; i <= 12; i++) { const m = ny + '-' + pad(i); g += m < thisYm() ? monthFlow(m).gross : projectMonth(m).gross; }
+  let g = 0; for (let i = 1; i <= 12; i++) { const m = ny + '-' + pad(i); const f = m < thisYm() ? monthFlow(m) : projectMonth(m); g += f.gross + f.cover; }
   const all = Array.from({ length: 12 }, (_, i) => wrTarget(ny + '-' + pad(i + 1)) > 0).every(Boolean), nb = spBudget(String(ny)), nsp = Math.max(nb || D.special, spYear(String(ny)).total), net = g - nsp;
   // A year that started part-way is compared by the month.
   const part = n < 12, was = part ? D.saved / n : D.saved, will = part ? net / 12 : net, dg = will - was, top = Math.max(1, will, was), diff = `<b class="${dg < 0 ? 't-bad' : 't-good'}">${wrM(Math.abs(dg))} ${dg < 0 ? 'less' : 'more'}</b>`;
@@ -4039,6 +4068,7 @@ async function boot() {
   try { const pre = new Image(); pre.src = OK_BUNNY; } catch (e) {}
   if (S.demo && S.mode === 'device' && !lsGet('snapledger:welcomed')) wlOpen();
   renderBanner();
+  offTip();
   window.addEventListener('pagehide', () => { S.leaving = true; });
   window.addEventListener('pageshow', () => { S.leaving = false; });
   checkInbox(false);

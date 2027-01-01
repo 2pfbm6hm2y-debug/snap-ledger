@@ -15,6 +15,8 @@ const errors = [];
 async function open(opt = {}) {
   const c = await browser.newContext({ viewport: { width: opt.w || 390, height: opt.h || 844 }, colorScheme: opt.dark ? 'dark' : 'light', ...(opt.ua ? { userAgent: opt.ua } : {}), hasTouch: true, timezoneId: 'Asia/Singapore', locale: 'en-SG', reducedMotion: opt.motion ? 'no-preference' : 'reduce', serviceWorkers: opt.sw ? 'allow' : 'block' });
   if (opt.keyboard) await c.addInitScript(() => { window._vv = Object.assign(new EventTarget(), { offsetTop: 0, scale: 1, height: innerHeight }); Object.defineProperty(window, 'visualViewport', { get: () => window._vv }); });
+  // The pop-up on days off shows once, so tests start after it unless they ask for it.
+  if (!opt.tip) await c.addInitScript(() => { try { localStorage.setItem('snapledger:tip-off', '1'); } catch (e) {} });
   const p = await c.newPage();
   p.setDefaultTimeout(5000);
   p.on('pageerror', e => errors.push(e.stack.slice(0, 400)));
@@ -473,15 +475,44 @@ const tests = {
     await p.click('#days summary'); assert.equal(await p.locator('#days .cal-d.off').count(), 4); assert.match(await p.text('#days .st-note >> nth=0'), /of 11 budget days/); assert.match(await p.text('.off-go'), /^4 days off budget$/); await p.shot('off-stats-days');
     await p.click('#undo'); assert.deepEqual((await p.saved()).settings.off, ['2027-01-05', '2027-01-06', '2027-01-07']); await p.click('#undo'); await p.click('#undo'); assert.deepEqual((await p.saved()).settings, F.settings);
   },
-  async 'a day off ahead raises projected savings and the target alike, and spending on it still counts'() {
-    const fig = async p => { const t = await p.text('#savings'); return [+t.match(/S\$([\d,]+) gross savings/)[1].replace(',', ''), +t.match(/arget[^S]*S\$([\d,]+)/)[1].replace(',', '')]; };
+  async 'days off leave gross savings and the target as they were, raise net, and spending on them still counts'() {
+    const fig = async p => { const t = await p.text('#savings'); return [+t.match(/S\$([\d,]+) gross savings/)[1].replace(',', ''), +t.match(/arget[^S]*S\$([\d,]+)/)[1].replace(',', ''), +t.match(/Net savings, projected S\$([\d,]+)/)[1].replace(',', '')]; };
     const p = await open(), a = await fig(p), withOff = (off, more = []) => ({ ...F, settings: { ...F.settings, off }, months: { ...F.months, '2027-01': { month: '2027-01', txns: F.months['2027-01'].txns.concat(more) } } });
-    const q = await open({ data: withOff(['2027-01-20', '2027-01-21', '2027-01-22']) }), b = await fig(q); assert(Math.abs(b[0] - a[0] - 121) <= 1, `${a} ${b}`); assert(Math.abs(b[1] - a[1] - 121) <= 1, `${a} ${b}`);
+    const q = await open({ data: withOff(['2027-01-20', '2027-01-21', '2027-01-22']) }), b = await fig(q); assert.deepEqual(b.slice(0, 2), a.slice(0, 2)); assert(Math.abs(b[2] - a[2] - 121) <= 1, `${a} ${b}`); assert.match(await q.text('#savings'), /Special Spending this month −S\$499 Budget from days off \+S\$121 Net/); await q.locator('#savings').scrollIntoViewIfNeeded(); await q.shot('cover-now');
     const o = await open({ data: withOff(['2027-01-14']), ready: '.off-big' }); assert.match(await o.text('.hero'), /Day off budget S\$7 of everyday spending today counts toward the rest of January/); await o.shot('off-today');
     await o.click('#days summary'); await o.click('.off-go'); await o.click('#sheet [data-d="2027-01-14"]'); await o.shot('off-sheet'); await o.click('#sheet [data-act=close-sheet]'); assert.equal(await o.locator('#liq').count(), 1);
     // 1,300 left in Food on a day off: 1,250 x 30/31 less 1,416.50 leaves nothing, so the allowance sits at its floor of half.
     const r = await open({ data: withOff(['2027-01-12'], [{ ...F.months['2027-01'].txns[5], id: 'big', d: '2027-01-12', amt: 1300 }]) }); assert.match(await r.getAttribute('#liq', 'aria-label'), /of S\$20 allowance/);
-    const w = await open({ data: withOff(Array.from({ length: 31 }, (_, i) => '2027-01-' + String(i + 1).padStart(2, '0'))), ready: '.hero' }); assert.match(await w.text('.hero'), /Of your S\$180 budget/); assert.equal((await fig(w))[1], 3820);
+    const w = await open({ data: withOff(Array.from({ length: 31 }, (_, i) => '2027-01-' + String(i + 1).padStart(2, '0'))), ready: '.hero' }); assert.match(await w.text('.hero'), /Of your S\$180 budget/); assert.equal((await fig(w))[1], 2570);
+  },
+  async 'in a past month, days off pay for its Special Spending first, and only the rest is saved'() {
+    // December: 4,000 in, 1,060 everyday and 170 bills, target 2,570. Six days off free 1,250 x 6/31 = 242.
+    const D = F.full, dec = D.months['2026-12'], off = [14, 15, 16, 17, 18, 19].map(d => '2026-12-' + d), go = async (v, off) => {
+      const p = await open({ data: { ...D, settings: { ...D.settings, ...(off ? { off } : {}) }, months: { ...D.months, '2026-12': { ...dec, txns: dec.txns.concat({ ...dec.txns[0], id: 'x', d: '2026-12-15', cat: 'trip', m: 'Hotel', amt: v }) } } } });
+      await p.click('[data-act=month][data-k="-1"]'); return p; };
+    const num = async (p, r) => +(await p.text('#savings')).match(r)[1].replace(',', ''), G = /S\$([\d,]+) gross savings/, T = /Target S\$([\d,]+)/, N = /Net savings S\$([\d,]+)/;
+    const a = await go(1000), g = await num(a, G), n = await num(a, N); assert.equal(await num(a, T), 2570); assert.equal(g - 1000, n);
+    const b = await go(1000, off); assert.equal(await num(b, T), 2570); assert.equal(await num(b, G), g - 242); assert.equal(await num(b, N), n); assert.match(await b.text('#savings'), /−S\$1,000 Budget from days off \+S\$242/);
+    await b.click('[data-fold=sv] summary'); await b.waitForTimeout(100); assert.match(await b.text('.sv-year'), /Budget from days off \+S\$242/);
+    const y = (await b.text('.sv-year')).match(/S\$([\d,]+)/g).map(x => +x.slice(2).replace(',', '')); assert(Math.abs(y[0] - y[1] + y[2] - y[3]) <= 2, String(y)); await b.locator('.sv-chart').scrollIntoViewIfNeeded(); await b.shot('cover-chart');
+    await b.click('.wr-re'); assert.match(await b.text('.wr-in'), /S\$242 from days off went toward Special Spending/); await b.waitForTimeout(1800); await b.shot('cover-wrap');
+    const c = await go(100, off); assert.equal(await num(c, G), g - 100); assert.equal(await num(c, T), 2570 + 142);
+  },
+  async 'the year wrap still adds up with days off in it'() {
+    const D = F.full, off = ['2026-09-08', '2026-09-09', '2026-09-10'], p = await open({ data: { ...D, settings: { ...D.settings, off } } }); await p.click('.wr-card [data-wr=year]'); await p.click('[data-wr=next]'); await p.waitForTimeout(100);
+    const s = await p.text('.wr-in'), n = (s.match(/(−?)S\$([\d,]+) (?=Target|Everyday|Special S|Saved)/g) || []).map(x => (x[0] === '−' ? -1 : 1) * x.replace(/[^\d]/g, ''));
+    // 12 months at 2,570, plus 1,250 x 3/30 freed, less the 1,200 Special Spending budget.
+    assert.equal(n.length, 4, s); assert.equal(n[0], 29765); assert(Math.abs(n[0] + n[1] + n[2] - n[3]) <= 2, String(n)); await p.shot('cover-year');
+  },
+  async 'the pop-up on days off shows once, leads to the calendar, and waits for budgets'() {
+    for (const [w, h, dark] of [[390, 844, 0], [390, 844, 1], [360, 660, 0]]) {
+      const p = await open({ w, h, dark, tip: true }); assert.match(await p.text('#sheet'), /Going away\? Take those days off your budget/); await p.shot(`tip-${w}-${dark}`);
+      assert(await p.evaluate(() => { const s = document.querySelector('#sheet'); return s.scrollHeight - s.clientHeight <= 2; }), 'the pop-up scrolls at ' + w);
+      await p.click('[data-act=off-show]'); const y = await p.evaluate(() => document.querySelector('#off').getBoundingClientRect().top); assert(y > 40 && y < 200, 'calendar at ' + y); assert(await p.isVisible('.offc')); await p.shot(`tip-show-${w}-${dark}`);
+      assert.deepEqual((await p.saved()).settings, F.settings); await p.reopen(); assert(await p.isHidden('#sheet-wrap'));
+    }
+    const n = await open({ tip: true, empty: true, noInbox: true }); assert(await n.isHidden('#sheet-wrap'));
+    const t = await open({ tip: true, ready: '.hero', data: { ...F, settings: { ...F.settings, categories: F.settings.categories.map(c => ({ ...c, budget: null })) } } }); assert(await t.isHidden('#sheet-wrap')); assert.equal(await t.evaluate(() => localStorage.getItem('snapledger:tip-off')), null);
   },
   async 'days off follow weekday and weekend amounts'() {
     // Food at 20 Monday to Thursday and 30 Friday to Sunday. In January 2027 that is 16 x 20 + 15 x 30 = 770. Friday 22 and Monday 25 take off 50.
