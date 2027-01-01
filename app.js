@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const APP_VERSION = '2.4.4';
+const APP_VERSION = '2.4.5';
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,21 +16,9 @@ const daysIn = ym => { const [y, m] = ym.split('-').map(Number); return new Date
 const dayLabel = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' });
 const round2 = n => Math.round(n * 100) / 100;
 const parseAmt = v => { const n = parseFloat(String(v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : NaN; };
-// A sum typed into the Amount box, like 12.50+8×2. Multiply and divide go first, and an operator left at
-// the end is ignored. Returns null when it's just a number, and NaN when it doesn't work out.
-function calcSum(v) {
-  const x = String(v).replace(/[−–]/g, '-').replace(/[×xX]/g, '*').replace(/÷/g, '/').replace(/[^0-9.+\-*/]/g, '');
-  const m = x.match(/^(-?[0-9.]+)([+\-*/].*)$/); if (!m) return null;
-  const sum = [parseFloat(m[1])], rest = m[2].replace(/[+\-*/]$/, '').match(/[+\-*/]|[^+\-*/]+/g) || [];
-  if (rest.length % 2) return NaN;
-  for (let i = 0; i < rest.length; i += 2) {
-    const op = rest[i], n = parseFloat(rest[i + 1]), k = sum.length - 1;
-    if (op === '+') sum.push(n); else if (op === '-') sum.push(-n); else if (op === '*') sum[k] *= n; else sum[k] /= n;
-  }
-  const r = sum.reduce((a, b) => a + b, 0);
-  return isFinite(r) ? Math.round(+(r * 100).toFixed(4)) / 100 : NaN;
-}
-const calcAmt = v => { const r = calcSum(v); return r === null ? parseAmt(v) : r; };
+// What's in the Amount box. A comma can be the decimal point on some phones' keypads, and anything else
+// typed between digits, like 12+8, isn't an amount.
+const boxAmt = v => /\d\s*[^\d.,\s]/.test(v) ? NaN : parseAmt(String(v).replace(/,(\d{1,2})\s*$/, '.$1'));
 const clone = o => JSON.parse(JSON.stringify(o));
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -2544,8 +2532,7 @@ function renderSheet() {
       <label class="field"><span>Merchant or note</span><input class="in" id="f-m" value="${esc(t ? t.m : '')}" maxlength="60" autocomplete="off" autocorrect="off" enterkeyhint="next"></label>
       ${t && t.raw ? `<p class="raw num" style="margin:-4px 0 12px">Statement: ${esc(t.raw)}</p>` : ''}
       ${t ? '' : `<div id="f-sugg"${isX || isB ? ' hidden' : ''}>${suggHtml(suggFor(''))}</div>`}
-      <div class="amt-w"><label class="field"><span>Amount</span><input class="in num amt" id="f-amt" inputmode="decimal" autocomplete="off" value="${t ? Math.abs(t.amt).toFixed(2) : ''}" placeholder="0.00"></label><button type="button" class="num" id="f-sum" data-act="q-key" data-k="=" hidden></button></div>
-      <div class="calc" id="f-calc" role="group" aria-label="Calculator">${[['÷', 'Divide'], ['×', 'Multiply'], ['−', 'Subtract'], ['+', 'Add'], ['=', 'Equals']].map(([o, l]) => `<button type="button" data-act="calc" data-op="${o}" aria-label="${l}">${o}</button>`).join('')}</div>
+      <div class="amt-w"><label class="field"><span>Amount</span><input class="in num amt" id="f-amt" inputmode="decimal" autocomplete="off" value="${t ? Math.abs(t.amt).toFixed(2) : ''}" placeholder="0.00"></label></div>
       <div class="row2 fit"><label class="field"><span>Type</span><select class="in" id="f-kind">${kindOptions(k, accts().length > 1)}</select></label>
       <label class="field" id="f-cat-w"${isX || isB ? ' hidden' : ''}><span>Category</span><select class="in" id="f-cat">${catOptionsFor(k, defCat, defDate)}</select></label></div>
       <div class="row2"><label class="field"><span id="f-acc-l">${isX ? 'From' : isB ? 'Into' : 'Card'}</span><select class="in" id="f-acc">${accOptions(defAcc)}</select></label>
@@ -2666,53 +2653,14 @@ function whenTag(t) {
 function updateOwed() {
   const by = $('#f-ow').value, n = $('#f-ow-note'), w = $('#f-owa-w'); if (!n) return;
   w.hidden = !by; n.hidden = !by; if (!by) return;
-  const amt = calcAmt($('#f-amt').value), oa = parseAmt($('#f-owa').value), o = isFinite(oa) && oa > 0 ? Math.min(oa, amt || oa) : amt;
+  const amt = boxAmt($('#f-amt').value), oa = parseAmt($('#f-owa').value), o = isFinite(oa) && oa > 0 ? Math.min(oa, amt || oa) : amt;
   n.innerHTML = isFinite(amt) && amt > 0 ? (o >= amt - 0.004 ? `None of it counts as your spending. ${esc(owerName(by))} ${by === 'work' ? 'owes' : 'owe'} you all <span class="num">${money(amt)}</span>.`
     : `Your share, <span class="num">${money(amt - o)}</span>, counts as your spending. ${esc(owerName(by))} ${by === 'work' ? 'owes' : 'owe'} you <span class="num">${money(o)}</span>.`) : 'Leave "They owe" empty if they owe all of it.';
 }
-// The calculator keys under Amount. The running total shows at the end of the box while there's a sum in it, and
-// tapping it is equals: the total takes the sum's place.
-function showSum() {
-  const a = $('#f-amt'), o = $('#f-sum'); if (!a || !o) return;
-  const r = calcSum(a.value), on = r !== null && isFinite(r);
-  o.hidden = !on; o.textContent = on ? '= ' + r.toFixed(2) : ''; if (on) o.setAttribute('aria-label', `Equals ${r.toFixed(2)}. Use this total`);
-  a.style.paddingRight = on ? o.offsetWidth + 20 + 'px' : '';
-}
-function setAmt(v, at) {
-  const a = $('#f-amt'); a.value = v; a.setSelectionRange(at, at);
-  a.dispatchEvent(new Event('input', { bubbles: true }));
-}
-function calcKey(op) {
-  const a = $('#f-amt'); if (!a) return;
-  const here = document.activeElement === a && a.selectionStart === a.selectionEnd, v = a.value, at = here ? a.selectionStart : v.length;
-  a.focus();
-  if (op === '=') {
-    const r = calcSum(v); if (r === null) return;
-    if (!isFinite(r)) return flagField('f-amt', "That sum doesn't work out. Check the amount.");
-    const t = r.toFixed(2); return setAmt(t, t.length);
-  }
-  // A second operator in a row replaces the first, on either side of the cursor.
-  const l = v.slice(0, at).replace(/[+\-−–×xX*÷/\s]+$/, ''), r = v.slice(at).replace(/^[+\-−–×xX*÷/\s]+/, '');
-  if (/\d/.test(l)) setAmt(l + op + r, l.length + 1);
-}
-// Leaving the box turns a finished sum into its total. One still waiting for a number stays as it is.
-document.addEventListener('focusout', e => {
-  if (e.target.id !== 'f-amt') return;
-  const v = e.target.value, r = calcSum(v);
-  if (r !== null && isFinite(r) && !/[+\-−–×xX*÷/]\s*$/.test(v)) { e.target.value = r.toFixed(2); showSum(); }
-});
-// Tapping a calculator key keeps the phone's keypad open.
-['pointerdown', 'mousedown'].forEach(ev => document.addEventListener(ev, e => { if (e.target.closest && e.target.closest('#f-calc')) e.preventDefault(); }));
-// If the phone's keypad opens over the calculator keys, scroll them into view.
-if (window.visualViewport) window.visualViewport.addEventListener('resize', () => {
-  const c = $('#f-calc'), a = document.activeElement, vv = window.visualViewport; if (!c || !a || a.id !== 'f-amt') return;
-  const over = c.getBoundingClientRect().bottom + 8 - (vv.offsetTop + vv.height);
-  if (over > 0) $('#sheet').scrollTop += over;
-});
 function saveTx() {
   const s = S.sheet;
-  const kind = $('#f-kind').value, amt = calcAmt($('#f-amt').value), d = $('#f-date').value, acc = $('#f-acc').value, cat = $('#f-cat').value, m = $('#f-m').value.trim();
-  if (!(amt > 0)) return flagField('f-amt', calcSum($('#f-amt').value) !== null && isNaN(amt) ? "That sum doesn't work out. Check the amount." : 'Enter an amount above zero.');
+  const kind = $('#f-kind').value, amt = boxAmt($('#f-amt').value), d = $('#f-date').value, acc = $('#f-acc').value, cat = $('#f-cat').value, m = $('#f-m').value.trim();
+  if (!(amt > 0)) return flagField('f-amt', 'Enter an amount above zero.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return toast('Pick a date.');
   if (!accById(acc)) return toast('Add a card first in the Cards tab.');
   if (kind !== 'xfer' && kind !== 'back' && !catFits(kind, cat)) return toast('Pick a category.');
@@ -2958,7 +2906,6 @@ document.addEventListener('click', e => {
     case 'pay-claim': openSheet({ kind: 'txn', id: null, kind0: 'back', by: b.dataset.by, claim: id, amtAuto: true }); { const a = $('#f-amt'); if (a) a.value = (+b.dataset.left).toFixed(2); } break;
     case 'edit-tx': openSheet({ kind: 'txn', id, ym: b.dataset.ym }); break;
     case 'save-tx': saveTx(); break;
-    case 'calc': calcKey(b.dataset.op); break;
     case 'sugg': { const x = S.sheet && S.sheet.sugg && S.sheet.sugg[+b.dataset.k]; if (x) applySugg(x); break; }
     case 'del-tx':
       { const s = S.sheet; mo()[s.ym].txns = monthTx(s.ym).filter(x => x.id !== s.id); saveMonth(s.ym); closeSheet(); render(); }
@@ -3140,7 +3087,6 @@ function onField(e, isChange) {
   }
   if (el.dataset && el.dataset.claim !== undefined && isChange) { fillFromTicks(); return; }
   if (el.id === 'f-by' && isChange) { $('#f-set').innerHTML = settleList(el.value, null); if (S.sheet.amtAuto) { $('#f-amt').value = ''; } return; }
-  if (el.id === 'f-amt') showSum();
   if (el.id === 'f-amt' && !isChange && S.sheet) S.sheet.amtAuto = false;
   if (el.id === 'f-ow' || el.id === 'f-owa' || (el.id === 'f-amt' && $('#f-ow'))) { updateOwed(); if (el.id !== 'f-amt') return; }
   if (el.id === 'f-kind' && isChange) { syncKind(el.value); return; }
@@ -3307,75 +3253,65 @@ function vInboxList() {
   const list = f => R.map((r, i) => f(r) ? vRow(r, i) : '').join(''), a = list(r => r.look), b = list(r => !r.look);
   return (a ? `<div class="ln-h">Check these first</div><div class="lines">${a}</div>` : '') + (b ? `<div class="ln-h">Ready to add</div><div class="lines">${b}</div>` : '');
 }
-// The entry sheet: the amount has its own keypad, with buttons for the category and card. The fields
-// underneath are the same ones as before, so everything saves the same way.
-function catUse() { const from = addDays(todayISO(), -60), n = {}; allTx().forEach(t => { if (t.cat && t.d >= from) n[t.cat] = (n[t.cat] || 0) + 1; }); return n; }
+// The entry sheet, laid out to fit above the phone's keyboard: type and date, merchant, amount, then category
+// and card. The fields are the ones renderSheet made, so everything saves the same way.
 function quickSheet(t) {
-  const sh = $('#sheet'), box = document.createElement('div'); sh.classList.add('qk');
+  const sh = $('#sheet'); sh.classList.add('qk'); sh.classList.remove('kb'); sh.style.removeProperty('--kb');
   const f = id => { const e = $(id); return e && e.closest('.field'); }, amtW = sh.querySelector('.amt-w'), h = sh.querySelector('h2');
   const div = (id, cls) => { const d = document.createElement('div'); d.id = id; if (cls) d.className = cls; return d; };
-  const a = $('#f-amt'); a.setAttribute('inputmode', 'none'); a.placeholder = '0.00';
-  const m = $('#f-m'); m.placeholder = 'Merchant or note';
-  const cats2 = div('q-cat', 'chips q-row'), cards = div('q-acc', 'chips q-row'), pad = div('q-pad'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w'), by = f('#f-by');
-  pad.innerHTML = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', 'del', '+'].map(k => `<button type="button" class="${'÷×−+'.includes(k) ? 'op' : ''}" data-act="q-key" data-k="${k}" aria-label="${{ del: 'Delete', '÷': 'Divide', '×': 'Multiply', '−': 'Subtract', '+': 'Add' }[k] || k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM13 10l4 4M17 10l-4 4"/></svg>' : k}</button>`).join('');
+  $('#f-m').placeholder = 'Merchant or note';
+  [['f-kind', 'Type'], ['f-date', 'Date'], ['f-amt', 'Amount'], ['f-cat', 'Category']].forEach(([id, l]) => $('#' + id).setAttribute('aria-label', l));
+  const pick = div('q-pick', 'row2'), top = $('#f-kind').closest('.row2'), low = $('#f-acc').closest('.row2'), ow = $('#f-ow-w'), by = f('#f-by');
   const aft = div('q-after'), sugg = $('#f-sugg'), raw = sh.querySelector('.raw'); aft.setAttribute('aria-live', 'polite');
   // A new entry starts on the merchant with the phone's keyboard. Picking a suggestion or tapping Next moves to the amount.
-  h.after(...[f('#f-m'), raw, sugg, amtW].filter(Boolean)); amtW.append(aft); amtW.after(cats2); cats2.after(cards);
+  h.after(...[f('#f-m'), raw, sugg, amtW].filter(Boolean)); amtW.append(aft); amtW.after(pick); pick.append(f('#f-cat'), f('#f-acc'));
   // Type and date come first, so changing the type never moves them. Transfers and paybacks get one card with
-  // a line for each side of the move instead of the category and card buttons.
+  // a line for each side of the move instead of the category and card.
   const meta = div('q-meta', 'row2'), mv = div('q-mv'); meta.append(f('#f-kind'), f('#f-date')); h.after(meta, $('#f-paid-w'));
   const sw = document.createElement('button'); sw.type = 'button'; sw.id = 'q-swap'; sw.dataset.act = 'q-swap'; sw.setAttribute('aria-label', 'Swap from and to');
   sw.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4"/></svg>';
-  cards.after(mv); mv.append(by, f('#f-acc'), f('#f-to'), sw); low.remove(); top.hidden = true; sh.querySelector('.sheet-actions').before(pad);
-  const more = document.createElement('button'); more.type = 'button'; more.id = 'q-more'; more.className = 'lnk'; more.dataset.act = 'q-more'; more.textContent = 'Split it or get paid back'; pad.after(more); more.after(ow);
-  S.sheet.owOpen = !!(t && t.owed);
-  const use = catUse(); S.sheet.use = use; quickSync();
+  pick.after(mv); mv.append(by, f('#f-to'), sw); low.remove(); top.remove();
+  const more = document.createElement('button'); more.type = 'button'; more.id = 'q-more'; more.className = 'lnk'; more.dataset.act = 'q-more'; more.textContent = 'Split it or get paid back'; sh.querySelector('.sheet-actions').before(more); more.after(ow);
+  S.sheet.owOpen = !!(t && t.owed); quickSync();
 }
 function quickSync() {
-  const s = S.sheet, c = $('#q-cat'); if (!s || s.kind !== 'txn' || !c || !$('#f-kind')) return;
-  const kind = $('#f-kind').value, x = kind === 'xfer', b = kind === 'back', cs = $('#f-cat');
-  const chip = (act, id, on, body) => `<button type="button" class="chip${on ? ' on' : ''}" data-act="${act}" data-id="${esc(id)}" aria-pressed="${on}">${body}</button>`;
-  const opts = [...cs.options].map((o, i) => ({ id: o.value, n: o.textContent, i })).sort((p, q) => (s.use[q.id] || 0) - (s.use[p.id] || 0) || p.i - q.i);
-  const top = opts.slice(0, 6), cur = opts.find(o => o.id === cs.value); if (cur && !top.includes(cur)) top.unshift(cur);
-  const put = (el, h) => { if (el._h !== h) { const y = el.scrollLeft; el.innerHTML = h; el._h = h; el.scrollLeft = y; } };
-  c.hidden = x || b; put(c, (s.allCats ? opts : top).map(o => chip('q-cat', o.id, o.id === cs.value, catIcon(o.id) + esc(o.n))).join('') + (!s.allCats && opts.length > top.length ? '<button type="button" class="chip" data-act="q-all">More</button>' : ''));
-  c.classList.toggle('all', !!s.allCats);
-  // a choice made for you, by a merchant or an entry being edited, scrolls into view
-  const pickd = cs.value + '|' + $('#f-acc').value; if (s.pickd !== pickd) { s.pickd = pickd; requestAnimationFrame(() => document.querySelectorAll('.q-row').forEach(row => { const on = row.querySelector('.on'); if (on && !s.allCats) row.scrollTo({ left: on.offsetLeft - row.offsetLeft - 60, behavior: 'smooth' }); })); }
-  const ac = $('#q-acc'); ac.hidden = x || b; put(ac, accts().map(a => chip('q-acc', a.id, a.id === $('#f-acc').value, esc(a.name))).join(''));
+  const s = S.sheet, pick = $('#q-pick'); if (!s || s.kind !== 'txn' || !pick || !$('#f-kind')) return;
+  const kind = $('#f-kind').value, x = kind === 'xfer', b = kind === 'back', acc = $('#f-acc'), aw = acc.closest('.field');
+  // The card sits beside the category, or is one side of the move.
+  pick.hidden = x || b;
+  if (x || b) { if (aw.parentNode === pick) $('#f-by-w').after(aw); acc.removeAttribute('aria-label'); } else { if (aw.parentNode !== pick) pick.append(aw); acc.setAttribute('aria-label', 'Card'); }
   $('#q-mv').hidden = !(x || b); $('#q-swap').hidden = !x; $('#f-x-note').hidden = true; if (b) $('#f-b-note').hidden = !document.querySelector('#f-set [data-claim]');
   const mo2 = $('#q-more'), can = (kind === 'exp' || kind === 'sp') && atLeast('plan'); mo2.hidden = !can || s.owOpen; $('#f-ow-w').hidden = !can || !s.owOpen;
-  // The sheet sits on the bottom edge, so a shorter type would drop the fields. Taller keys take up the difference.
+  // The sheet sits on the bottom edge, so a shorter type would drop the fields. A gap above the buttons takes up the difference.
   $('#q-after').hidden = x || b;
-  const sh = $('#sheet'); sh.style.setProperty('--kg', '0px'); const hh = sh.offsetHeight; s.tall = Math.max(s.tall || 0, hh);
-  sh.style.setProperty('--kg', Math.min(24, (s.tall - hh) / 4) + 'px');
-  const v = calcAmt($('#f-amt').value), sv = $('#sheet [data-act=save-tx]'); sv.textContent = (s.id ? 'Save' : 'Add') + (v > 0 ? ' ' + money(v) : '');
+  // Once you're on the amount with no suggestions left, the room they took closes up.
+  const sg = $('#f-sugg'); if (!s.closed && sg && !sg.innerHTML && document.activeElement === $('#f-amt')) { s.closed = true; s.tall = 0; }
+  const sh = $('#sheet'); sh.style.setProperty('--kg', '0px'); const hh = sh.scrollHeight - parseFloat(getComputedStyle(sh).paddingBottom); s.tall = Math.max(s.tall || 0, hh);
+  sh.style.setProperty('--kg', Math.min(96, s.tall - hh) + 'px');
+  const v = boxAmt($('#f-amt').value), sv = $('#sheet [data-act=save-tx]'); sv.textContent = (s.id ? 'Save' : 'Add') + (v > 0 ? ' ' + money(v) : '');
 }
 document.addEventListener('keydown', e => { if (e.target.id !== 'f-m' || e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); $('#f-amt').focus({ preventScroll: true }); });
-// Equals puts the total in the box to carry on from: an operator adds to it, and a digit starts over.
-function quickKey(k) {
-  const a = $('#f-amt'); let v = a.value;
-  if (k === '=') {
-    const r = calcSum(v); if (r === null || !isFinite(r)) return;
-    v = a.dataset.eq = r % 1 ? r.toFixed(2) : String(r);
-  } else if (k === 'del') v = v.slice(0, -1);
-  else if ('÷×−+'.includes(k)) { v = v.replace(/[÷×−+]$/, ''); if (!v) return; v += k; }
-  else { if (v && v === a.dataset.eq) v = ''; const last = v.split(/[÷×−+]/).pop(); if ((k === '.' && last.includes('.')) || /\.\d\d$/.test(last) || v.length > 20) return; v += k === '.' && !last ? '0.' : k; }
-  if (k !== '=') delete a.dataset.eq;
-  a.value = v; a.dispatchEvent(new Event('input', { bubbles: true })); a.scrollLeft = 9999;
+// The phone's keyboard covers the bottom of the screen, so the entry sheet rises by its height and the button to
+// add stays in view. Opening a list or a date closes the keyboard. The sheet holds still until you've picked, so the list stays by its field.
+function fitKeyboard(picked) {
+  const sh = $('#sheet'), vv = window.visualViewport, a = document.activeElement; if (!vv || vv.scale > 1.01 || !S.sheet || S.sheet.kind !== 'txn' || !sh.classList.contains('qk')) return;
+  const gap = Math.round($('#sheet-wrap').getBoundingClientRect().bottom - vv.offsetTop - vv.height), kb = gap > 120 ? gap : 0;
+  if (!kb && !picked && a && sh.contains(a) && (a.tagName === 'SELECT' || a.type === 'date')) return;
+  sh.classList.toggle('kb', !!kb); sh.style.setProperty('--kb', kb + 'px');
+  if (!kb || !a || !sh.contains(a)) return;
+  const r = a.getBoundingClientRect(), over = r.bottom + 8 - sh.querySelector('.sheet-actions').getBoundingClientRect().top, under = sh.getBoundingClientRect().top + 8 - r.top;
+  if (over > 0) sh.scrollTop += over; else if (under > 0) sh.scrollTop -= under;
 }
-document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('#q-pad,#f-sum')) e.preventDefault(); });
+if (window.visualViewport) ['resize', 'scroll'].forEach(ev => window.visualViewport.addEventListener(ev, () => fitKeyboard()));
+document.addEventListener('change', e => { if (e.target.tagName === 'SELECT') fitKeyboard(true); });
+document.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('.sheet.qk')) setTimeout(fitKeyboard, 400); });
 ['input', 'change', 'click'].forEach(ev => document.addEventListener(ev, () => quickSync()));
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id;
   switch (b.dataset.act) {
-    case 'q-key': quickKey(b.dataset.k); break;
-    case 'q-cat': $('#f-cat').value = id; S.sheet.spAuto = S.sheet.suggSp = false; break;
-    case 'q-acc': $('#f-acc').value = id; break;
     case 'q-swap': { const p = $('#f-acc'), q = $('#f-to'), was = p.value; p.value = q.value; q.value = was; break; }
-    case 'q-all': S.sheet.allCats = true; break;
     case 'q-more': S.sheet.owOpen = true; { const w = $('#f-ow'); w.value = 'friends'; w.dispatchEvent(new Event('change', { bubbles: true })); } break;
-    case 'q-half': { const v = calcAmt($('#f-amt').value); if (v > 0) { $('#f-owa').value = round2(v / 2).toFixed(2); updateOwed(); } break; }
+    case 'q-half': { const v = boxAmt($('#f-amt').value); if (v > 0) { $('#f-owa').value = round2(v / 2).toFixed(2); updateOwed(); } break; }
     case 'rv-open': { const r = S.imp.rows[+b.dataset.i]; r.open = !r.open; const el = b.closest('.rv'); el.outerHTML = vRow(r, +b.dataset.i); break; }
     case 'bgt-add': (S.bgtShow = S.bgtShow || {})[id] = 1; render(); { const f = document.getElementById('b-' + id); if (f) f.focus(); } break;
     default: return;
@@ -3978,7 +3914,7 @@ document.addEventListener('input', e => { if (e.target.closest && (e.target.clos
    They show in two short lines at the right of the amount box, so nothing below moves. */
 function preview() {
   const s = S.sheet, el = $('#q-after'); if (!el || !s) return;
-  const kind = $('#f-kind').value, v = calcAmt($('#f-amt').value), d = $('#f-date').value, cat = $('#f-cat').value, show = (a, b) => { const h = a && `<span>${a}</span> <span>${b}</span>`; if (el._h !== h) { el.innerHTML = h; el._h = h; } }, left = n => `Leaves <b>${money(Math.max(0, n))}</b>`, bad = s => `<b class="t-bad">${s}</b>`;
+  const kind = $('#f-kind').value, v = boxAmt($('#f-amt').value), d = $('#f-date').value, cat = $('#f-cat').value, show = (a, b) => { const h = a && `<span>${a}</span> <span>${b}</span>`; if (el._h !== h) { el.innerHTML = h; el._h = h; } }, left = n => `Leaves <b>${money(Math.max(0, n))}</b>`, bad = s => `<b class="t-bad">${s}</b>`;
   if (!(v > 0) || !(kind === 'exp' || kind === 'sp') || !/^\d{4}-\d\d-\d\d$/.test(d) || !catById(cat)) return show('');
   if (ymOf(d) !== thisYm()) return show('Counts in', esc(monthName(ymOf(d))));
   const by = $('#f-ow').value, oa = parseAmt($('#f-owa').value), ym = ymOf(d), M = mo()[ym] || (mo()[ym] = { month: ym, txns: [] }), was = M.txns;
