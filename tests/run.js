@@ -437,6 +437,40 @@ const tests = {
     assert.equal(await p.locator('[data-wl=start]').count(), 0); await p.evaluate(() => { navigator.share = async x => { window.shared = x; }; }); await p.click('[data-wl=share]'); assert.deepEqual(Object.keys(await p.evaluate(() => window.shared)), ['title', 'text', 'url']); assert.equal(await p.evaluate(() => window.shared.url === location.origin + location.pathname), true);
     await p.click('.wr-two [data-wr=done]'); assert.match(await p.getAttribute('#liq', 'aria-label'), /S\$7 spent/); assert.deepEqual(await p.saved(), was);
   },
+  async 'days off budget shrink the month by their share, from a trip or one by one, and can be undone'() {
+    // Daily budgets: 1,250 over 31 days. Bills of 180 stay whole.
+    const p = await open(); await p.tab('budget'); await p.click('#off summary'); assert.match(await p.text('.offc'), /January 2027/); await p.shot('off-none');
+    await p.click('[data-act=off-trip]'); assert.deepEqual((await p.saved()).settings.off, ['2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08']);
+    assert.match(await p.text('.offc .st-note'), /^4 days off\. January's daily budgets add up to S\$1,089 instead of S\$1,250\.$/); assert.equal(await p.getAttribute('[data-act=off-trip]', 'aria-pressed'), 'true');
+    await p.click('.offc [data-d="2027-01-08"]'); await p.click('.offc [data-d="2027-01-20"]'); assert.deepEqual((await p.saved()).settings.off, ['2027-01-05', '2027-01-06', '2027-01-07', '2027-01-20']);
+    await p.shot('off-some'); assert.equal(await p.textContent('#bgt-total'), 'S$1,430');
+    await p.click('.offc [data-act=off-month][data-k="1"]'); assert.match(await p.text('.offc'), /February 2027.*No days off in February/);
+    await p.tab('stats'); assert.match(await p.text('.hero .bar-sub'), /of S\$1,269/); assert.match(await p.getAttribute('#liq', 'aria-label'), /of S\$40 allowance/);
+    await p.click('#days summary'); assert.equal(await p.locator('#days .cal-d.off').count(), 4); assert.match(await p.text('#days .st-note >> nth=0'), /of 11 budget days/); assert.match(await p.text('.off-go'), /^4 days off budget$/); await p.shot('off-stats-days');
+    await p.click('#undo'); assert.deepEqual((await p.saved()).settings.off, ['2027-01-05', '2027-01-06', '2027-01-07']); await p.click('#undo'); await p.click('#undo'); assert.deepEqual((await p.saved()).settings, F.settings);
+  },
+  async 'a day off ahead raises projected savings and the target alike, and spending on it still counts'() {
+    const fig = async p => { const t = await p.text('#savings'); return [+t.match(/S\$([\d,]+) gross savings/)[1].replace(',', ''), +t.match(/arget[^S]*S\$([\d,]+)/)[1].replace(',', '')]; };
+    const p = await open(), a = await fig(p), withOff = (off, more = []) => ({ ...F, settings: { ...F.settings, off }, months: { ...F.months, '2027-01': { month: '2027-01', txns: F.months['2027-01'].txns.concat(more) } } });
+    const q = await open({ data: withOff(['2027-01-20', '2027-01-21', '2027-01-22']) }), b = await fig(q); assert(Math.abs(b[0] - a[0] - 121) <= 1, `${a} ${b}`); assert(Math.abs(b[1] - a[1] - 121) <= 1, `${a} ${b}`);
+    const o = await open({ data: withOff(['2027-01-14']), ready: '.off-big' }); assert.match(await o.text('.hero'), /Day off budget S\$7 of everyday spending today counts toward the rest of January/); await o.shot('off-today');
+    await o.click('#days summary'); await o.click('.off-go'); await o.click('#sheet [data-d="2027-01-14"]'); await o.shot('off-sheet'); await o.click('#sheet [data-act=close-sheet]'); assert.equal(await o.locator('#liq').count(), 1);
+    // 1,300 left in Food on a day off: 1,250 x 30/31 less 1,416.50 leaves nothing, so the allowance sits at its floor of half.
+    const r = await open({ data: withOff(['2027-01-12'], [{ ...F.months['2027-01'].txns[5], id: 'big', d: '2027-01-12', amt: 1300 }]) }); assert.match(await r.getAttribute('#liq', 'aria-label'), /of S\$20 allowance/);
+    const w = await open({ data: withOff(Array.from({ length: 31 }, (_, i) => '2027-01-' + String(i + 1).padStart(2, '0'))), ready: '.hero' }); assert.match(await w.text('.hero'), /Of your S\$180 budget/); assert.equal((await fig(w))[1], 3820);
+  },
+  async 'days off follow weekday and weekend amounts'() {
+    // Food at 20 Monday to Thursday and 30 Friday to Sunday. In January 2027 that is 16 x 20 + 15 x 30 = 770. Friday 22 and Monday 25 take off 50.
+    const p = await open({ data: { ...F, settings: { ...F.settings, off: ['2027-01-22', '2027-01-25'], allow: { cat: 'food', wd: 20, we: 30, from: 5 } } } }); await p.tab('budget');
+    assert.match(await p.text('.offc .st-note'), /up to S\$1,328 instead of S\$1,420/);
+  },
+  async 'the week wrap adds up only budget days, and a week fully off gets none'() {
+    const D = F.full, data = off => ({ ...D, settings: { ...D.settings, off } }), wk = [4, 5, 6, 7, 8, 9, 10].map(d => '2027-01-' + String(d).padStart(2, '0'));
+    const p = await open({ data: data(wk.slice(1, 5).concat('2027-01-11')) }); await p.click('.wr-card [data-wr=week]'); await p.waitForTimeout(2600);
+    // Three days at 40.32 is 121, less groceries of 61 on Sunday.
+    assert.match(await p.text('.wr-in'), /S\$60 under/); assert.match(await p.text('.wr-runs'), /^S\$40 Off S\$40 a day$/); assert.match(await p.text('.wr-in'), /S\$242 for the week, with one day off budget.*S\$40 a day/); await p.shot('off-week');
+    const q = await open({ data: data(wk) }); assert.equal(await q.locator('.wr-card [data-wr=week]').count(), 0);
+  },
   async 'works offline, with its font and styles'() {
     const p = await open({ sw: true }); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(async () => { const k = (await caches.keys()).find(x => x.includes('-app-')); return k && await (await caches.open(k)).match('./fonts/newsreader.woff2'); }, null, { timeout: 20000 });
     await p.waitForTimeout(500); await new Promise(r => { server.close(r); server.closeAllConnections(); });
