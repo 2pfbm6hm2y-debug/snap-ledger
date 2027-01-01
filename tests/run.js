@@ -14,6 +14,7 @@ const errors = [];
 
 async function open(opt = {}) {
   const c = await browser.newContext({ viewport: { width: opt.w || 390, height: opt.h || 844 }, colorScheme: opt.dark ? 'dark' : 'light', ...(opt.ua ? { userAgent: opt.ua } : {}), hasTouch: true, timezoneId: 'Asia/Singapore', locale: 'en-SG', reducedMotion: opt.motion ? 'no-preference' : 'reduce', serviceWorkers: opt.sw ? 'allow' : 'block' });
+  if (opt.keyboard) await c.addInitScript(() => { window._vv = Object.assign(new EventTarget(), { offsetTop: 0, scale: 1, height: innerHeight }); Object.defineProperty(window, 'visualViewport', { get: () => window._vv }); });
   const p = await c.newPage();
   p.setDefaultTimeout(5000);
   p.on('pageerror', e => errors.push(e.stack.slice(0, 400)));
@@ -33,7 +34,9 @@ async function open(opt = {}) {
   p.text = async s => (await p.innerText(s)).replace(/\s+/g, ' ').trim();
   p.tab = t => p.click(`[data-tab=${t}]`);
   p.saved = () => p.evaluate(() => new Promise(res => setTimeout(() => { const r = indexedDB.open('snapledger', 1); r.onsuccess = () => { const s = r.result.transaction('kv').objectStore('kv'), k = s.getAllKeys(), v = s.getAll(); v.onsuccess = () => { r.result.close(); res(Object.fromEntries(k.result.map((x, i) => [x, v.result[i]]))); }; }; }, 120)));
-  p.keys = async s => { for (const x of s) await p.click(x === '=' ? '#f-sum' : `#q-pad [data-k="${x}"]`); };
+  p.amt = v => p.fill('#f-amt', String(v));
+  // Stands in for the phone's keyboard, which covers the bottom of the page without resizing it. 0 puts it away.
+  p.keyboardUp = h => p.evaluate(h => { _vv.height = innerHeight - h; _vv.dispatchEvent(new Event('resize')); }, h);
   p.shot = async n => { if (SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, n + '.png') }); } };
   p.reopen = async () => { await p.waitForTimeout(150); await p.reload(); await p.waitForSelector('#liq'); };
   return p;
@@ -74,7 +77,7 @@ const tests = {
     const p = await open(); await p.click('#fab');
     const y = s => p.evaluate(q => Math.round(document.querySelector(q).getBoundingClientRect().top - document.querySelector('#sheet').getBoundingClientRect().top), s);
     const at = await y('#f-kind'); assert(at < await y('#f-amt')); assert(await y('#f-date') < await y('#f-amt'));
-    await p.keys(['2', '0']); await p.waitForTimeout(400); const onScreen = await p.evaluate(() => document.querySelector('#f-kind').getBoundingClientRect().top);
+    await p.amt(20); await p.waitForTimeout(400); const onScreen = await p.evaluate(() => document.querySelector('#f-kind').getBoundingClientRect().top);
     await p.selectOption('#f-kind', 'xfer'); assert.equal(await y('#f-kind'), at);
     assert(Math.abs(await p.evaluate(() => document.querySelector('#f-kind').getBoundingClientRect().top) - onScreen) <= 2);
     const from = await p.inputValue('#f-acc'), to = await p.inputValue('#f-to'); assert.notEqual(from, to);
@@ -86,9 +89,9 @@ const tests = {
     for (const [w, h] of [[402, 812], [360, 640]]) {
       const p = await open({ w, h }); await p.click('#fab'); await p.waitForTimeout(400); await p.shot('add-' + w);
       const mid = s => p.evaluate(q => { const b = document.querySelector(q).getBoundingClientRect(); return b.top + b.height / 2; }, s);
-      assert(await mid('#f-date') < await mid('#f-m')); assert(await mid('#f-m') < await mid('#f-amt')); assert(await mid('#f-amt') < await mid('#q-cat'));
+      assert(await mid('#f-date') < await mid('#f-m')); assert(await mid('#f-m') < await mid('#f-amt')); assert(await mid('#f-amt') < await mid('#f-cat'));
       const at = () => p.evaluate(() => document.activeElement.id); assert.equal(await at(), 'f-m'); await p.keyboard.type('Test shop'); await p.keyboard.press('Enter');
-      assert.equal(await at(), 'f-amt'); await p.keys(['7']); assert.equal(await p.inputValue('#f-amt'), '7'); assert.equal(await p.inputValue('#f-m'), 'Test shop');
+      assert.equal(await at(), 'f-amt'); await p.keyboard.type('7'); assert.equal(await p.inputValue('#f-amt'), '7'); assert.equal(await p.inputValue('#f-m'), 'Test shop');
       await p.click('#sheet [data-act=close-sheet]'); await p.click('#fab'); await p.click('#f-sugg .chip'); assert.equal(await at(), 'f-amt'); assert.notEqual(await p.inputValue('#f-m'), '');
       assert.deepEqual(await p.$eval('#f-date', e => { const s = getComputedStyle(e); return [s.display, s.alignItems]; }), ['flex', 'center']);
     }
@@ -126,26 +129,47 @@ const tests = {
     assert(await p.$$eval('.sp-d', e => e.every(x => x.scrollWidth <= x.clientWidth && x.scrollHeight <= x.clientHeight)));
     assert.match(await p.text('.sp-sub'), /^1 – 29 Jan 2028/);
   },
-  async 'tapping the total takes the sum\'s place, to carry on from or start over'() {
-    const p = await open(), amt = () => p.inputValue('#f-amt'), eq = p.locator('#f-sum'); await p.click('#fab'); await p.keys(['1', '0']); assert(await eq.isHidden()); await p.keys(['+', '5']); assert.equal(await p.text('#f-sum'), '= 15.00'); await p.keys(['=']); assert.equal(await amt(), '15'); assert(await eq.isHidden());
-    await p.keys(['×', '2', '=']); assert.equal(await amt(), '30'); await p.keys(['÷', '4', '=']); assert.equal(await amt(), '7.50');
-    // A digit after it starts a new amount. An operator left at the end is dropped, and there's no total for a sum that doesn't work out.
-    await p.keys(['9', '+', '=']); assert.equal(await amt(), '9'); await p.keys(['del', '8', '4', '÷', '0']); assert(await eq.isHidden()); await p.keys(['del', '7']);
-    assert.match(await p.text('#sheet [data-act=save-tx]'), /^Add S\$12\.00$/); await p.shot('quick-equals'); await p.keys(['=']); assert.equal(await amt(), '12');
+  async 'the amount uses the phone\'s number keypad, and the category and card are lists'() {
+    for (const dark of [0, 1]) {
+      const p = await open({ dark }), btn = () => p.text('#sheet [data-act=save-tx]'), n = dark ? 'dark' : 'light'; await p.click('#fab');
+      assert.equal(await p.getAttribute('#f-amt', 'inputmode'), 'decimal'); assert.equal(await p.locator('#sheet [data-k]:not([data-act=sugg]), #sheet [data-op]').count(), 0);
+      await p.amt('12.5'); assert.equal(await btn(), 'Add S$12.50'); await p.amt('12,5'); assert.equal(await btn(), 'Add S$12.50'); await p.amt('1,250'); assert.equal(await btn(), 'Add S$1,250.00');
+      await p.amt('12+8'); assert.equal(await btn(), 'Add'); await p.click('[data-act=save-tx]'); assert.match(await p.text('#toast'), /^Enter an amount/); await p.amt('12.5');
+      const opts = id => p.locator(id + ' option').evaluateAll(o => o.map(x => x.value)), of = t => F.settings.categories.filter(c => c.type === t).map(c => c.id);
+      assert.deepEqual(await opts('#f-cat'), of('exp')); assert.deepEqual(await opts('#f-acc'), F.settings.accounts.map(a => a.id));
+      const [c, a] = [await p.locator('#f-cat').boundingBox(), await p.locator('#f-acc').boundingBox()]; assert.equal(c.y, a.y); assert(c.x + c.width <= a.x);
+      await p.fill('#f-m', 'Test Lamp'); await p.selectOption('#f-cat', 'shopping'); const card = F.settings.accounts[1].id; await p.selectOption('#f-acc', card); await p.shot('lists-' + n);
+      await p.selectOption('#f-kind', 'xfer'); assert(await p.isHidden('#f-cat')); assert(await p.isVisible('#f-acc')); await p.shot('lists-transfer-' + n);
+      await p.selectOption('#f-kind', 'back'); assert(await p.isVisible('#f-acc')); await p.shot('lists-payback-' + n);
+      await p.selectOption('#f-kind', 'inc'); assert.deepEqual(await opts('#f-cat'), of('inc')); await p.selectOption('#f-kind', 'exp'); await p.selectOption('#f-cat', 'shopping');
+      await p.click('[data-act=save-tx]'); const t = (await p.saved())['month:2027-01'].txns.find(x => x.m === 'Test Lamp'); assert.deepEqual([t.cat, t.acc, t.amt, t.type], ['shopping', card, 12.5, 'exp']);
+      await p.reopen(); await p.tab('ledger'); await p.click(`[data-act=edit-tx][data-id="${t.id}"]`); assert.equal(await p.inputValue('#f-cat'), 'shopping'); assert.equal(await p.inputValue('#f-acc'), card); await p.shot('lists-edit-' + n);
+      const other = F.settings.accounts[0].id; await p.selectOption('#f-cat', 'food'); await p.selectOption('#f-acc', other); await p.click('[data-act=save-tx]'); const e = (await p.saved())['month:2027-01'].txns.find(x => x.id === t.id); assert.deepEqual([e.cat, e.acc, e.amt], ['food', other, 12.5]);
+    }
   },
-  async 'a future entry that is already paid takes one row, keeps the keypad in view and saves the paid day'() {
+  async 'the entry sheet stays above the phone\'s keyboard, and holds still while a list is open'() {
+    for (const [w, h, kb, dark] of [[390, 844, 336, 0], [390, 844, 336, 1], [360, 640, 260, 0]]) {
+      const p = await open({ w, h, dark, keyboard: true }), box = q => p.locator(q).boundingBox(), top = h - kb, n = w + (dark ? '-dark' : '');
+      const seen = async q => { await p.waitForTimeout(50); const b = await box(q), s = await box('#sheet'), a = await box('#sheet .sheet-actions'); assert(b.y >= s.y && b.y + b.height <= a.y + 1, q + ' is covered'); const go = await box('[data-act=save-tx]'); assert(go.y + go.height <= top, 'the button is covered'); assert(s.y >= 0); };
+      await p.click('#fab'); await p.keyboardUp(kb); await seen('#f-m'); await p.shot('kb-merchant-' + n);
+      await p.click('#f-sugg .chip'); await seen('#f-amt'); await p.keyboard.type('8.40'); await seen('#f-amt'); await p.shot('kb-amount-' + n);
+      const was = (await box('#f-cat')).y; await p.focus('#f-cat'); await p.keyboardUp(0); assert.equal((await box('#f-cat')).y, was); await p.shot('kb-list-' + n);
+      await p.selectOption('#f-cat', 'shopping'); await p.waitForTimeout(50); const s = await box('[data-act=save-tx]'); assert(s.y + s.height > top && s.y + s.height <= h); await p.shot('kb-picked-' + n);
+      await p.click('#sheet [data-act=close-sheet]'); await p.click('#fab'); assert.equal(await p.evaluate(() => document.querySelector('#sheet').style.getPropertyValue('--kb')), '');
+    }
+  },
+  async 'a future entry that is already paid takes one row, keeps the category and card in view and saves the paid day'() {
     for (const [w, h] of [[393, 852], [360, 640]]) {
-      const p = await open({ w, h }), pad = () => p.evaluate(() => document.querySelector('#q-pad').getBoundingClientRect().bottom - document.querySelector('#sheet .sheet-actions').getBoundingClientRect().top); await p.click('#fab'); assert(await p.isHidden('#f-paid-w'));
-      await p.fill('#f-m', 'Test Plan'); await p.keys(['9', '0']); await p.fill('#f-date', '2027-02-01'); assert(await p.isHidden('#f-paid-d')); assert.match(await p.text('#q-after'), /^Counts in\s+February$/);
-      await p.check('#f-paid'); await p.waitForTimeout(60); assert(await pad() <= 1, 'keypad hidden by ' + await pad()); assert.equal((await p.locator('#f-paid-w').boundingBox()).height, 46); assert.equal(await p.inputValue('#f-paid-d'), '2027-01-14'); assert.match(await p.text('#f-paid-w'), /^Already paid on$/); await p.shot('quick-paid-' + w);
-      assert.deepEqual(await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), m = r('#f-m'), a = r('#f-amt'), c = r('#q-cat'); return [a.top - m.bottom, c.top - a.bottom]; }), [8, 8]);
+      const p = await open({ w, h }), low = () => p.evaluate(() => document.querySelector('#q-pick').getBoundingClientRect().bottom - document.querySelector('#sheet .sheet-actions').getBoundingClientRect().top); await p.click('#fab'); assert(await p.isHidden('#f-paid-w'));
+      await p.fill('#f-m', 'Test Plan'); await p.amt(90); await p.fill('#f-date', '2027-02-01'); assert(await p.isHidden('#f-paid-d')); assert.match(await p.text('#q-after'), /^Counts in\s+February$/);
+      await p.check('#f-paid'); await p.waitForTimeout(60); assert(await low() <= 1, 'card hidden by ' + await low()); assert.equal((await p.locator('#f-paid-w').boundingBox()).height, 46); assert.equal(await p.inputValue('#f-paid-d'), '2027-01-14'); assert.match(await p.text('#f-paid-w'), /^Already paid on$/); await p.shot('quick-paid-' + w);
+      assert.deepEqual(await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), m = r('#f-m'), a = r('#f-amt'), c = r('#q-pick'); return [a.top - m.bottom, c.top - a.bottom]; }), [8, 8]);
       await p.click('[data-act=save-tx]'); const t = (await p.saved())['month:2027-02'].txns.find(x => x.m === 'Test Plan'); assert.equal(t.paid, '2027-01-14'); assert.equal(t.d, '2027-02-01');
     }
   },
   async 'adding is saved, and undo and redo are saved too'() {
-    const p = await open(); await p.click('#fab'); await p.keys(['1', '2', '.', '5', '+', '2']);
-    assert(await p.isHidden('#q-after')); await p.click('#f-sum'); assert.match(await p.text('#q-after'), /Leaves S\$\d+\s+for today|over today/);
-    await p.fill('#f-m', 'Test Bakery'); await p.click('#q-cat [data-id=food]'); await p.click('[data-act=save-tx]'); await p.waitForTimeout(50);
+    const p = await open(); await p.click('#fab'); await p.amt('14.5'); assert.match(await p.text('#q-after'), /Leaves S\$\d+\s+for today|over today/);
+    await p.fill('#f-m', 'Test Bakery'); await p.selectOption('#f-cat', 'food'); await p.click('[data-act=save-tx]'); await p.waitForTimeout(50);
     assert.match(await p.text('#toast'), /Added Test Bakery/);
     let d = await p.saved(); assert.equal(d['month:2027-01'].txns.find(t => t.m === 'Test Bakery').amt, 14.5);
     await p.click('#undo'); d = await p.saved(); assert(!names(d).includes('Test Bakery')); assert.deepEqual(d['month:2027-01'], F.months['2027-01']);
@@ -213,7 +237,7 @@ const tests = {
       await pick('Tram tickets'); assert.equal((await at())[0], 'exp');
       await p.selectOption('#f-kind', 'sp'); assert.deepEqual(await at(), ['sp', 'trip']); await p.shot(`trip-add-special-${n}`);
       await pick('Paper Shop'); assert.deepEqual(await at(), ['sp', 'trip']);
-      await p.keys(['9']); await p.click('[data-act=save-tx]'); let t = (await p.saved())['month:2027-01'].txns.find(x => x.m === 'Paper Shop'); assert.deepEqual([t.cat, t.amt, t.d], ['trip', 9, '2027-01-06']);
+      await p.amt(9); await p.click('[data-act=save-tx]'); let t = (await p.saved())['month:2027-01'].txns.find(x => x.m === 'Paper Shop'); assert.deepEqual([t.cat, t.amt, t.d], ['trip', 9, '2027-01-06']);
       await p.reopen(); await p.click('#fab'); await pick('Paper Shop'); assert.deepEqual(await at(), ['exp', 'shopping']);
       await p.fill('#f-date', '2027-01-07'); await p.dispatchEvent('#f-date', 'change'); assert.deepEqual(await at(), ['exp', 'shopping']);
     }
@@ -223,7 +247,7 @@ const tests = {
     data.settings.categories.splice(8, 0, { id: 'trip2', name: 'Oslo trip', type: 'sp', budget: null, from: '2027-02-01', to: '2027-02-05' });
     const p = await open({ data }), cat = () => p.inputValue('#f-cat'), date = async d => { await p.fill('#f-date', d); await p.dispatchEvent('#f-date', 'change'); };
     await p.click('#fab'); await p.selectOption('#f-kind', 'sp'); await date('2027-02-02'); assert.equal(await cat(), 'trip2'); await date('2027-01-06'); assert.equal(await cat(), 'trip');
-    await p.click('#q-cat [data-id=special]'); await date('2027-02-02'); assert.equal(await cat(), 'special');
+    await p.selectOption('#f-cat', 'special'); await date('2027-02-02'); assert.equal(await cat(), 'special');
   },
   async 'emails dated in a trip keep the usual category, and choosing Special Spending picks the trip'() {
     for (const dark of [0, 1]) {
@@ -488,7 +512,7 @@ for (const [w, h, dark] of [[390, 844, 0], [390, 844, 1], [360, 660, 0]]) tests[
     assert(o[0] <= 2 && o.length === 1, `${id} wrap, page ${i}: ${o}`); await q.shot(`${dark ? 'dark' : 'light'}${w}-wrap-${id}-${i}`); if (await q.locator('.wr.last').count()) break; await q.click('[data-wr=next]'); } await q.click('[data-wr=done]'); }
   const p = await open({ w, h, dark }), n = `${dark ? 'dark' : 'light'}${w}`;
   for (const t of ['stats', 'ledger', 'import', 'budget', 'cards']) { await p.tab(t); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t + ' is wider than the screen'); if (SHOTS) { await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `${n}-${t}.png`), fullPage: true }); } }
-  await p.click('#fab'); await p.keys(['8']); await p.shot(n + '-add'); await p.click('#sheet-wrap', { position: { x: 10, y: 10 } });
+  await p.click('#fab'); await p.amt(8); await p.shot(n + '-add'); await p.click('#sheet-wrap', { position: { x: 10, y: 10 } });
   await p.tab('stats'); await p.click('.spb-go'); await p.shot(n + '-special'); await p.click('#sheet [data-act=close-sheet]');
   await p.click('[data-act=ib-review]'); await p.shot(n + '-review'); await p.click('[aria-label=Settings]'); await p.shot(n + '-settings');
 };
