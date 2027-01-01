@@ -205,6 +205,39 @@ const tests = {
     assert.equal(await p.locator('.rv.line').count(), 3); await p.shot('undone-review');
     await p.reopen(); assert.match(await p.text('#banner'), /3 payments to check/);
   },
+  async 'adding during a trip uses the usual category, and choosing Special Spending picks the trip'() {
+    for (const dark of [0, 1]) {
+      const p = await open({ dark, now: '2027-01-06T12:00:00+08:00' }), at = async () => [await p.inputValue('#f-kind'), await p.inputValue('#f-cat')], pick = async m => { await p.fill('#f-m', m); await p.click('#f-sugg .chip'); }, n = dark ? 'dark' : 'light';
+      await p.click('#fab'); assert.deepEqual(await at(), ['exp', 'food']);
+      await pick('Paper Shop'); assert.deepEqual(await at(), ['exp', 'shopping']); await p.shot(`trip-add-expense-${n}`);
+      await pick('Tram tickets'); assert.equal((await at())[0], 'exp');
+      await p.selectOption('#f-kind', 'sp'); assert.deepEqual(await at(), ['sp', 'trip']); await p.shot(`trip-add-special-${n}`);
+      await pick('Paper Shop'); assert.deepEqual(await at(), ['sp', 'trip']);
+      await p.keys(['9']); await p.click('[data-act=save-tx]'); let t = (await p.saved())['month:2027-01'].txns.find(x => x.m === 'Paper Shop'); assert.deepEqual([t.cat, t.amt, t.d], ['trip', 9, '2027-01-06']);
+      await p.reopen(); await p.click('#fab'); await pick('Paper Shop'); assert.deepEqual(await at(), ['exp', 'shopping']);
+      await p.fill('#f-date', '2027-01-07'); await p.dispatchEvent('#f-date', 'change'); assert.deepEqual(await at(), ['exp', 'shopping']);
+    }
+  },
+  async 'Special Spending follows a date into a trip, unless you picked the category'() {
+    const data = JSON.parse(JSON.stringify(F)); data.settings.categories.find(c => c.id === 'trip').to = '2027-01-08';
+    data.settings.categories.splice(8, 0, { id: 'trip2', name: 'Oslo trip', type: 'sp', budget: null, from: '2027-02-01', to: '2027-02-05' });
+    const p = await open({ data }), cat = () => p.inputValue('#f-cat'), date = async d => { await p.fill('#f-date', d); await p.dispatchEvent('#f-date', 'change'); };
+    await p.click('#fab'); await p.selectOption('#f-kind', 'sp'); await date('2027-02-02'); assert.equal(await cat(), 'trip2'); await date('2027-01-06'); assert.equal(await cat(), 'trip');
+    await p.click('#q-cat [data-id=special]'); await date('2027-02-02'); assert.equal(await cat(), 'special');
+  },
+  async 'emails dated in a trip keep the usual category, and choosing Special Spending picks the trip'() {
+    for (const dark of [0, 1]) {
+      const data = JSON.parse(JSON.stringify(F)); data.inbox.pending.forEach(m => { m.date = '2027-01-06'; }); const key = await (await open()).evaluate(() => SnapParse.normKey('CORNER CAFE')), green = await (await open()).evaluate(() => SnapParse.normKey('GREEN GROCER'));
+      data.settings.rules = { [key]: { c: 'food', m: 'Corner Cafe' }, [green]: { c: 'trip', m: 'Green Grocer' } };
+      const p = await open({ data, dark }); await p.click('[data-act=ib-review]');
+      const row = m => p.locator('.rv', { has: p.locator(`[aria-label="Include ${m}"]`) }), val = m => row(m).locator('.ln-c').inputValue();
+      assert.equal(await val('Corner Cafe'), 'food'); assert(!/Lisbon/.test(await p.text('#rv-list'))); assert.equal(await p.locator('.ln-c.unsure').count(), 2); await p.shot('trip-review-' + (dark ? 'dark' : 'light'));
+      const i = await row('Corner Cafe').getAttribute('data-i'), f = k => p.locator(`.rv[data-i="${i}"] [data-f=${k}]`);
+      await p.click(`[data-act=rv-open][data-i="${i}"]`); await f('kind').selectOption('sp'); assert.equal(await f('cat').inputValue(), 'trip'); await p.shot('trip-review-open-' + (dark ? 'dark' : 'light'));
+      await p.click('[data-act=imp-approve]'); await p.waitForTimeout(100); const d = await p.saved(), got = d['month:2027-01'].txns.filter(t => t.src === 'email').map(t => t.cat);
+      assert.equal(got.filter(c => c === 'trip').length, 1); assert.equal(got.length, 3); assert.equal(d.settings.rules[key].c, 'food');
+    }
+  },
   async 'discarding emails can be undone'() {
     const p = await open(); await p.click('[data-act=ib-review]'); await p.click('[data-act=imp-reset]'); await p.waitForTimeout(50);
     assert.equal((await p.saved()).inbox.pending.length, 0); assert.match(await p.text('#toast'), /won't come in again/);
